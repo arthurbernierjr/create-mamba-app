@@ -1,0 +1,3 @@
+# Differences the DOM comparison in tdd/site.spec.mamba may ignore (tdd/helpers/dom.mamba).
+# A comment node with this text exists only in the built page: it marks the file as generated.
+comment: Built by build.mamba from pages/Index.mamba; edit the template, not this file.

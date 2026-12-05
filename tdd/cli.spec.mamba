@@ -1,0 +1,195 @@
+# The command line: flags, defaults under --yes, the interactive prompts (with
+# injected answers), the manifest row, the `_gitignore` / `_env` renames, the
+# per-template options, and the errors. Nothing here runs npm install.
+grab fs from 'fs'
+grab path from 'path'
+grab {spawnSync} from 'child_process'
+grab {scratch, cleanup} from './helpers/tmp'
+grab {main, parseArgs, USAGE} from '../bin/create-mamba-app.mamba'
+grab {parseResources, singular, slug, titleCase, logoWords, applyConditions, applyPlaceholders, targetName, templates} from '../src/generator'
+
+ROOT = path.resolve __dirname, '..'
+BIN = path.join ROOT, 'bin', 'create-mamba-app'
+MAMBA_NEW = path.join ROOT, 'bin', 'mamba-new'
+
+run = (bin, args, cwd) ->
+  spawnSync process.execPath, [bin].concat(args), {cwd: cwd orElse ROOT, encoding: 'utf8'}
+
+readJson = (file) -> JSON.parse fs.readFileSync(file, 'utf8')
+isThere = (dir, rel) -> fs.existsSync path.join(dir, rel)
+
+afterAll cleanup
+
+describe 'cli: parseArgs', ->
+  it 'reads the documented flags, --key=value, the answer flags and the directory', ->
+    args = parseArgs ['--template', 'api', '--yes', '--manifest', 'm.json', '--skip-install', '--port=3005', '--no-mongo', '--resources', 'a,b', 'my-dir']
+    expect(args.template).toBe 'api'
+    expect(args.yes).toBe yes
+    expect(args.manifest).toBe 'm.json'
+    expect(args.skipInstall).toBe yes
+    expect(args.values).toEqual {port: '3005', mongo: no, resources: 'a,b'}
+    expect(args.dir).toBe 'my-dir'
+    expect(parseArgs(['-y', '--auth', 'd']).values.auth).toBe yes
+    expect(parseArgs(['--music=no', 'd']).values.music).toBe no
+    expect(parseArgs(['-h']).help).toBe yes
+    expect(-> parseArgs ['--bogus', 'd']).toThrow /unknown option --bogus/
+    expect(-> parseArgs ['--template']).toThrow /needs a value/
+    return
+
+describe 'cli: helpers', ->
+  it 'turns resource names into plural / singular / Pascal', ->
+    expect(parseResources 'posts, categories,boxes').toEqual [
+      {plural: 'posts', singular: 'post', Pascal: 'Post'}
+      {plural: 'categories', singular: 'category', Pascal: 'Category'}
+      {plural: 'boxes', singular: 'box', Pascal: 'Box'}
+    ]
+    expect(parseResources 'blog posts,posts').toEqual [{plural: 'blog-posts', singular: 'blogPost', Pascal: 'BlogPost'}, {plural: 'posts', singular: 'post', Pascal: 'Post'}]
+    expect(parseResources ['menu-items', 'menu-items']).toEqual [{plural: 'menu-items', singular: 'menuItem', Pascal: 'MenuItem'}]
+    expect(parseResources '').toEqual []
+    expect(-> parseResources 'users').toThrow /built in/
+    expect(singular 'news').toBe 'new'
+    expect(slug 'My Site!').toBe 'my-site'
+    expect(titleCase 'mamba-goat-cafe').toBe 'Goat Cafe'
+    expect(logoWords 'mamba-goat-cafe').toEqual ['GOAT', 'CAFE']
+    expect(logoWords 'shop').toEqual ['SHOP', 'APP']
+    expect(targetName '_gitignore').toBe '.gitignore'
+    expect(targetName '_env').toBe '.env'
+    expect(targetName '_env.example').toBe '.env.example'
+    expect(targetName '_resource').toBe '_resource'
+    expect(targetName 'package.json').toBe 'package.json'
+    return
+
+  it 'applies the conditional blocks and the placeholders', ->
+    text = 'a\n#@if auth\nwalled\n#@end\n//@unless auth\nopen\n//@end\n<!--@if mongo-->\nmongo\n<!--@end-->\nz __APP_NAME__ __PORT__ __NOPE__ __dirname'
+    expect(applyConditions text, {auth: yes, mongo: no}).toBe 'a\nwalled\nz __APP_NAME__ __PORT__ __NOPE__ __dirname'
+    expect(applyConditions text, {auth: no, mongo: yes}).toBe 'a\nopen\nmongo\nz __APP_NAME__ __PORT__ __NOPE__ __dirname'
+    expect(applyPlaceholders 'z __APP_NAME__ __PORT__ __NOPE__ __dirname', {APP_NAME: 'x', PORT: 3}).toBe 'z x 3 __NOPE__ __dirname'
+    expect(-> applyConditions '#@if a\nx', {}).toThrow /without @end/
+    expect(-> applyConditions '#@end', {}).toThrow /without @if/
+    return
+
+describe 'cli: create-mamba-app with flags', ->
+  it 'generates an api project with --yes, renames _gitignore and _env, appends the manifest row, prints the next steps', ->
+    base = scratch 'cli'
+    manifest = path.join base, 'manifest.json'
+    dir = path.join base, 'blog-api'
+    r = run BIN, ['--template', 'api', '--yes', '--skip-install', '--manifest', manifest, dir]
+    expect(r.stderr).toBe ''
+    expect(r.status).toBe 0
+    expect(r.stdout).toMatch /Created api project/
+    expect(r.stdout).toMatch /npm install/
+    expect(r.stdout).toMatch /npm start\s+# http:\/\/localhost:3000/
+    expect(isThere dir, '.gitignore').toBe yes
+    expect(isThere dir, '.env').toBe yes
+    expect(isThere dir, '.env.example').toBe yes
+    expect(isThere dir, '_gitignore').toBe no
+    expect(isThere dir, '_env').toBe no
+    expect(isThere dir, '_resource').toBe no
+    expect(isThere dir, 'node_modules').toBe no
+    expect(fs.readFileSync(path.join(dir, '.env'), 'utf8')).toMatch /^PORT=3000$/m
+    expect(fs.readFileSync(path.join(dir, '.env'), 'utf8')).not.toMatch /MONGO_URI/
+    expect(fs.readFileSync(path.join(dir, '.env'), 'utf8')).toMatch /^SECRET=[0-9a-f]{48}$/m
+    expect(fs.readFileSync(path.join(dir, '.gitignore'), 'utf8')).toMatch /node_modules/
+    # the default resource is `posts`
+    expect(isThere dir, 'models/post.mamba').toBe yes
+    expect(isThere dir, 'controllers/postRouter.mamba').toBe yes
+    expect(isThere dir, 'tdd/posts.spec.mamba').toBe yes
+    expect(fs.readFileSync(path.join(dir, 'controllers/router.mamba'), 'utf8')).toContain "{path: '/posts', build: postRouter}"
+    pkg = readJson path.join(dir, 'package.json')
+    expect(pkg.name).toBe 'blog-api'
+    expect(pkg.optionalDependencies).toBeUndefined()
+    expect(pkg.dependencies.mambascript).toMatch /^file:\/|^\^2/
+    expect(pkg.jest.transform).toEqual {'\\.mamba$': 'mambascript/jest'}
+    expect(fs.statSync(path.join(dir, 'scripts/smoke.sh')).mode & 0o111).not.toBe 0
+    rows = readJson manifest
+    expect(rows).toEqual [{index: 0, username: 'blog-api', subdomain: 'blog-api', fullSubdomain: 'example.test', port: 3000, folderName: 'blog-api'}]
+    expect(r.stdout).toMatch /Manifest row #0 appended for example.test/
+    # a second project appends the next index with its own answers
+    again = run MAMBA_NEW, ['--template', 'fullstack', '--yes', '--skip-install', '--manifest', manifest, '--name', 'shop', '--port', '8001', '--domain', 'example.org', path.join(base, 'shop-dir')]
+    expect(again.status).toBe 0
+    rows = readJson manifest
+    expect(rows.length).toBe 2
+    expect(rows[1]).toEqual {index: 1, username: 'shop', subdomain: 'shop', fullSubdomain: 'shop.example.org', port: 8001, folderName: 'shop-dir'}
+    return
+
+  it 'takes the template options from flags: --mongo, --no-auth, --resources, --port', ->
+    base = scratch 'cli-options'
+    api = path.join base, 'api'
+    r = run BIN, ['--template=api', '-y', '--skip-install', '--mongo', '--port', '4100', '--resources', 'articles,tags', api]
+    expect(r.status).toBe 0
+    pkg = readJson path.join(api, 'package.json')
+    expect(pkg.optionalDependencies).toEqual {mongoose: '^9.13.2'}
+    expect(fs.readFileSync(path.join(api, '.env'), 'utf8')).toMatch /^MONGO_URI=mongodb:\/\/localhost\/api$/m
+    expect(fs.readFileSync(path.join(api, 'config.mamba'), 'utf8')).toContain "orElse '4100'"
+    forEvery rel in ['models/article.mamba', 'models/tag.mamba', 'controllers/articleRouter.mamba', 'controllers/tagRouter.mamba', 'tdd/articles.spec.mamba', 'tdd/tags.spec.mamba']
+      expect(isThere api, rel).toBe yes
+    expect(isThere api, 'models/post.mamba').toBe no
+    expect(fs.readFileSync(path.join(api, 'tdd/tags.spec.mamba'), 'utf8')).toContain "'/tags/create'"
+    expect(fs.readFileSync(path.join(api, 'models/article.mamba'), 'utf8')).toContain "share model 'Article', articleSchema"
+    walled = path.join base, 'walled'
+    expect(run(BIN, ['--template', 'fullstack', '-y', '--skip-install', walled]).status).toBe 0
+    expect(isThere walled, 'config/guest.mamba').toBe no
+    expect(fs.readFileSync(path.join(walled, 'app-server.mamba'), 'utf8')).toContain "app.use '/api/items', ensureLoggedIn, itemsRouter"
+    expect(fs.readFileSync(path.join(walled, 'app-server.mamba'), 'utf8')).not.toMatch /#@/
+    open = path.join base, 'open'
+    expect(run(BIN, ['--template', 'fullstack', '-y', '--skip-install', '--no-auth', '--port=8080', open]).status).toBe 0
+    expect(isThere open, 'config/guest.mamba').toBe yes
+    expect(fs.readFileSync(path.join(open, 'app-server.mamba'), 'utf8')).toContain "app.use '/api/items', itemsRouter"
+    expect(fs.readFileSync(path.join(open, 'server.mamba'), 'utf8')).toContain 'orElse 8080'
+    expect(fs.readFileSync(path.join(open, 'src/components/Logo/Logo.mamba'), 'utf8')).toContain "tags.div 'OPEN'"
+    return
+
+  it 'fails cleanly: no directory, an unknown template, a non-empty directory, an unknown option', ->
+    base = scratch 'cli-errors'
+    none = run BIN, []
+    expect(none.status).toBe 1
+    expect(none.stdout).toMatch /Usage: create-mamba-app/
+    help = run MAMBA_NEW, ['--help']
+    expect(help.status).toBe 0
+    expect(help.stdout).toContain USAGE.trim().split('\n')[0].trim()
+    expect(help.stdout).toMatch /static.*fullstack|fullstack.*static/s
+    bad = run BIN, ['--template', 'nope', '-y', '--skip-install', path.join(base, 'x')]
+    expect(bad.status).toBe 1
+    expect(bad.stdout).toMatch /no such template: nope/
+    fs.mkdirSync path.join(base, 'full')
+    fs.writeFileSync path.join(base, 'full', 'keep.txt'), 'x'
+    full = run BIN, ['-y', '--skip-install', path.join(base, 'full')]
+    expect(full.status).toBe 1
+    expect(full.stdout).toMatch /exists and is not empty/
+    unknown = run BIN, ['--wat', path.join(base, 'y')]
+    expect(unknown.status).toBe 1
+    expect(unknown.stdout).toMatch /unknown option --wat/
+    expect(isThere base, 'y').toBe no
+    return
+
+describe 'cli: the interactive prompts', ->
+  it 'asks for the template and every answer when the flags are missing (answers injected)', ->
+    base = scratch 'cli-prompts'
+    dir = path.join base, 'asked-api'
+    lines = []
+    code = waitForIt main ['--skip-install', dir], {inject: ['api', 'asked-api', 3123, no, 'notes'], log: (line) -> lines.push line}
+    expect(code).toBe 0
+    expect(lines.join '\n').toMatch /Created api project/
+    expect(fs.readFileSync(path.join(dir, '.env'), 'utf8')).toMatch /^PORT=3123$/m
+    expect(isThere dir, 'models/note.mamba').toBe yes
+    expect(isThere dir, 'tdd/notes.spec.mamba').toBe yes
+    return
+
+  it 'uses the default template under --yes and the folder name as the project name', ->
+    base = scratch 'cli-default'
+    dir = path.join base, 'corner-shop'
+    lines = []
+    code = waitForIt main ['--yes', '--skip-install', dir], {log: (line) -> lines.push line}
+    expect(code).toBe 0
+    expect(lines.join '\n').toMatch /Created fullstack project/
+    expect(readJson(path.join(dir, 'package.json')).name).toBe 'corner-shop'
+    expect(fs.readFileSync(path.join(dir, 'src/components/Logo/Logo.mamba'), 'utf8')).toContain "tags.div 'CORNER'"
+    expect(fs.readFileSync(path.join(dir, 'src/components/Logo/Logo.mamba'), 'utf8')).toContain "tags.div 'SHOP'"
+    return
+
+  it 'exposes the three templates with their prompts', ->
+    expect((t.name for t in templates)).toEqual ['static', 'fullstack', 'api']
+    expect((p.name for p in templates[0].prompts)).toEqual ['name', 'title', 'port', 'subdomain', 'music', 'gate']
+    expect((p.name for p in templates[1].prompts)).toEqual ['name', 'port', 'mongo', 'auth']
+    expect((p.name for p in templates[2].prompts)).toEqual ['name', 'port', 'mongo', 'resources']
+    return

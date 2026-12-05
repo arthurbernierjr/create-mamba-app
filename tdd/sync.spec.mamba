@@ -1,0 +1,98 @@
+# The templates are extracted from passing reference projects and must stay in
+# step with them: each reference's harness is regenerated from its template
+# with the reference's own answers and diffed, byte for byte, against the
+# reference checkout next to this repository. A missing reference skips its
+# block with a message (the published package has no siblings).
+grab fs from 'fs'
+grab path from 'path'
+grab {generate} from '../src/generator'
+grab {scratch, cleanup, filesUnder} from './helpers/tmp'
+
+ROOT = path.resolve __dirname, '..'
+SIBLINGS = path.resolve ROOT, '..'
+
+# What is regenerated for each reference, with what answers, and which files
+# must come out identical. `exclude` lists the files of the fullstack and
+# static trees that are allowed to differ (templated prose, the files the
+# generator adds, build output); everything else is compared.
+plans = [
+  {
+    template: 'api'
+    reference: path.join SIBLINGS, 'mamba-cookout'
+    answers: {name: 'mamba-cookout', port: 3000, mongo: no, resources: 'posts'}
+    # the api template is a slice of mamba-cookout: these files are the shared harness
+    same: ['check.js', 'lib/store.mamba', 'lib/errors.mamba', 'tdd/store.spec.mamba', '.gitignore']
+  }
+  {
+    template: 'fullstack'
+    reference: path.join SIBLINGS, 'mamba-goat-cafe'
+    answers: {name: 'mamba-goat-cafe', port: 8000, mongo: yes, auth: yes}
+    # the fullstack template is the whole of mamba-goat-cafe: everything but these is compared
+    everything: yes
+    exclude: ['README.md', 'package.json', '.env', '.env.example', 'src/index.html', 'tdd/client.spec.mamba', 'tdd/e2e.spec.mamba', 'scripts/smoke.sh', 'tdd/screenshots/.gitkeep']
+    referenceSkip: /^(node_modules|public\/js|public\/css|public\/index\.html|package-lock\.json|tdd\/screenshots)/
+  }
+  {
+    template: 'static'
+    reference: path.join SIBLINGS, 'mamba-sites'
+    site: 'kingchrissy'
+    answers: {name: 'kingchrissy', title: '👑 King Chrissy', port: 3000, subdomain: 'xochrismarie', music: yes, gate: no}
+    # the static template's harness comes from mamba-sites (shared helpers) and kingchrissy (the server)
+    same: [
+      ['check.js', 'check.js']
+      ['tdd/helpers/dom.mamba', 'tdd/helpers/dom.mamba']
+      ['tdd/helpers/harness.mamba', 'tdd/helpers/harness.mamba']
+      ['server.mamba', 'kingchrissy/server.mamba']
+      ['public/favicon.svg', 'kingchrissy/public/favicon.svg']
+    ]
+  }
+]
+
+afterAll cleanup
+
+read = (file) -> fs.readFileSync file, 'utf8'
+
+forEvery plan in plans then do (plan) ->
+  unless fs.existsSync plan.reference
+    describe "sync: #{plan.template} <- #{path.basename plan.reference}", ->
+      it 'is skipped: the reference checkout is not next to this repository', ->
+        complain "sync: #{plan.reference} is missing; the #{plan.template} template was not compared"
+        expect(yes).toBe yes
+    return
+  unless fs.existsSync path.join(ROOT, 'templates', plan.template)
+    return
+
+  describe "sync: #{plan.template} <- #{path.basename plan.reference}", ->
+    out = nothing
+    beforeAll ->
+      out = path.join scratch("sync-#{plan.template}"), plan.answers.name
+      generate {template: plan.template, dir: out, answers: plan.answers, install: no, mambascript: 'file:../mambascript'}
+      return
+
+    if plan.same exists
+      forEvery pair in plan.same then do (pair) ->
+        [mine, theirs] = if Array.isArray pair then pair otherwise [pair, pair]
+        it "#{mine} is byte-identical to the reference's #{theirs}", ->
+          expect(read path.join(out, mine)).toBe read path.join(plan.reference, theirs)
+
+    if plan.everything
+      it 'regenerates every file of the reference (nothing missing, nothing extra beyond the generated env files)', ->
+        theirs = filesUnder(plan.reference).filter (f) -> not plan.referenceSkip.test f
+        mine = filesUnder(out).filter (f) -> f isnt '.env' and f isnt '.env.example' and f isnt 'tdd/screenshots/.gitkeep'
+        expect(mine).toEqual theirs
+
+      it 'every regenerated file is byte-identical to the reference, apart from the documented exceptions', ->
+        different = []
+        forEvery file in filesUnder out
+          keepGoing if file in plan.exclude
+          keepGoing unless fs.existsSync path.join(plan.reference, file)
+          different.push file unless read(path.join out, file) is read path.join(plan.reference, file)
+        expect(different).toEqual []
+
+      it 'package.json keeps the reference scripts, dependencies and jest configuration', ->
+        mine = JSON.parse read path.join(out, 'package.json')
+        theirs = JSON.parse read path.join(plan.reference, 'package.json')
+        forEvery key in ['scripts', 'dependencies', 'devDependencies', 'optionalDependencies', 'jest']
+          expect(mine[key]).toEqual theirs[key]
+        expect(mine.name).toBe theirs.name
+    return

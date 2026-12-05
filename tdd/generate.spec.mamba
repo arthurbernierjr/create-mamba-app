@@ -1,0 +1,100 @@
+# Each template generated into a temp dir with --yes (every default), installed
+# (`npm install --offline` from the local cache when possible, else online),
+# then its own `npm test` and `node check.js` must pass inside it. The static
+# project is also diffed against the kingchrissy reference, minus the content.
+grab fs from 'fs'
+grab path from 'path'
+grab {spawnSync} from 'child_process'
+grab {generate, templates} from '../src/generator'
+grab {scratch, cleanup, filesUnder} from './helpers/tmp'
+
+ROOT = path.resolve __dirname, '..'
+SITES = path.resolve ROOT, '..', 'mamba-sites'
+
+# the tests of a generated project must never reach a real database or depend on this shell
+childEnv = ->
+  env = Object.assign {}, process.env
+  thanos env.MONGO_URI
+  thanos env.MAMBA_PARSER
+  thanos env.MAMBA_TYPECHECK
+  env
+
+runIn = (dir, cmd, args) ->
+  r = spawnSync cmd, args, {cwd: dir, encoding: 'utf8', env: childEnv(), maxBuffer: 64 * 1024 * 1024}
+  {status: r.status, out: "#{r.stdout}\n#{r.stderr}"}
+
+tail = (text, lines) -> text.trim().split('\n').slice(-lines).join '\n'
+
+afterAll cleanup
+
+forEvery template in templates then do (template) ->
+  unless fs.existsSync path.join(ROOT, 'templates', template.name)
+    return
+  describe "generate: #{template.name} with --yes", ->
+    dir = nothing
+    result = nothing
+
+    beforeAll ->
+      dir = path.join scratch("gen-#{template.name}"), "my-#{template.name}"
+      result = generate {template: template.name, dir, install: yes, quiet: yes}
+      return
+
+    it 'writes the project, renames _gitignore and _env, and installs from the cache or the registry', ->
+      expect(result.installed).toMatch /^(offline|online)$/
+      expect(fs.existsSync path.join(dir, 'node_modules', 'mambascript', 'package.json')).toBe yes
+      forEvery rel in ['.gitignore', '.env', '.env.example', 'check.js', 'scripts/smoke.sh', 'README.md', 'package.json']
+        expect(fs.existsSync path.join(dir, rel)).toBe yes
+      expect(result.files).not.toContain '_gitignore'
+      expect(result.files).toContain '.gitignore'
+      readme = fs.readFileSync path.join(dir, 'README.md'), 'utf8'
+      expect(readme).toMatch /## Deployment/
+      expect(readme).toMatch /Subdomain/
+      expect(readme).toMatch /Port/
+      expect(readme).not.toMatch /__[A-Z_]+__/
+      pkg = JSON.parse fs.readFileSync path.join(dir, 'package.json'), 'utf8'
+      expect(pkg.jest.transform).toEqual {'\\.mamba$': 'mambascript/jest'}
+      expect(pkg.scripts.test).toBe 'jest'
+      expect(pkg.scripts.check).toBe 'node check.js'
+      return
+
+    it 'node check.js: every .mamba file is strict under both parsers with identical JavaScript', ->
+      r = runIn dir, process.execPath, ['check.js']
+      expect(tail r.out, 20).toMatch /, 0 failed, /
+      expect(r.status).toBe 0
+      return
+
+    it 'npm test is green inside the generated project', ->
+      r = runIn dir, 'npm', ['test', '--', '--colors=false']
+      summary = tail r.out, 40
+      expect(summary).toMatch /Tests:\s+\d+ passed/
+      expect(summary).not.toMatch /failed/
+      expect(r.status).toBe 0
+      return
+
+    if template.name is 'api'
+      it 'generated the default resource with its model, router and spec', ->
+        forEvery rel in ['models/post.mamba', 'controllers/postRouter.mamba', 'tdd/posts.spec.mamba']
+          expect(fs.existsSync path.join(dir, rel)).toBe yes
+        return
+
+    if template.name is 'static'
+      it 'matches ../mamba-sites/kingchrissy minus the content files', ->
+        unless fs.existsSync SITES
+          complain "generate: #{SITES} is missing; the static project was not compared"
+          return
+        # the files kingchrissy carries that are content (its page, its script, its assets, its prose) are not compared;
+        # everything else the generated site has in common with it must be identical
+        content = /^(pages\/|client\/|public\/assets\/|public\/index\.html|public\/script\.js|public\/styles\.css|README\.md|parity-allow\.txt)/
+        shared = filesUnder(path.join SITES, 'kingchrissy').filter (f) -> not content.test f
+        expect(shared.length).toBeGreaterThan 0
+        forEvery file in shared
+          mine = path.join dir, file
+          expect(fs.existsSync mine).toBe yes
+          theirs = fs.readFileSync path.join(SITES, 'kingchrissy', file)
+          # server.mamba names the site and its port: compare with those two substituted
+          if file is 'server.mamba'
+            expect(fs.readFileSync(mine, 'utf8').replace(/present ".*"/, 'present ""').replace(/or \d+/, 'or 0')).toBe theirs.toString().replace(/present ".*"/, 'present ""').replace(/or \d+/, 'or 0')
+          otherwise
+            expect(fs.readFileSync(mine).equals theirs).toBe yes
+        return
+    return

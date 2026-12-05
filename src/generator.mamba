@@ -5,7 +5,8 @@
 # While a file is copied, text files pass through two filters:
 #   - placeholders: `__APP_NAME__`, `__PORT__`, `__TITLE__`, `__SUBDOMAIN__`,
 #     `__FULL_SUBDOMAIN__`, `__MAMBASCRIPT__`, `__SECRET__`, `__LOGO_TOP__`,
-#     `__LOGO_BOTTOM__`, `__YEAR__`, `__FOLDER__` (unknown `__X__` tokens stay);
+#     `__LOGO_BOTTOM__`, `__SHORT_NAME__` (the name without a `mamba-` prefix),
+#     `__YEAR__`, `__FOLDER__` (unknown `__X__` tokens stay);
 #   - conditional blocks: a line that is only `#@if flag`, `#@unless flag` or
 #     `#@end` (also `//@...` and `<!--@... -->`) is removed, and the lines
 #     between a false condition and its `#@end` are dropped. A file that comes
@@ -134,7 +135,7 @@ pascalOf = (name :: String) :: String ->
   camel.charAt(0).toUpperCase() + camel.slice 1
 
 parseResources = (text) ->
-  raw = if Array.isArray text then text otherwise String(text orElse '').split /[,\s]+/
+  raw = if Array.isArray text then text otherwise String(text orElse '').split ','
   names = (slug(r) for r in raw when String(r).trim().length)
   forEvery name in names
     panic make Error "'#{name}' cannot be a resource: users are built in" if name is 'users' or name is 'user'
@@ -181,6 +182,7 @@ buildContext = (template :: Template, answers, options) ->
     gate: answers.gate is yes
   values =
     APP_NAME: name
+    SHORT_NAME: name.replace /^mamba-/, ''
     PORT: String port
     TITLE: String(answers.title orElse titleCase name)
     SUBDOMAIN: subdomain
@@ -249,8 +251,10 @@ renderFile = (source :: String, target :: String, context, resource) ->
   if isBinary source
     fs.copyFileSync source, target
   otherwise
-    text = renderText fs.readFileSync(source, 'utf8'), context, resource
-    return nothing unless text.trim().length
+    original = fs.readFileSync source, 'utf8'
+    text = renderText original, context, resource
+    # a file whose conditional blocks left nothing behind does not exist in this project
+    return nothing if original.trim().length and not text.trim().length
     fs.writeFileSync target, text
   fs.chmodSync target, fs.statSync(source).mode
   target

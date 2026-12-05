@@ -11,7 +11,7 @@ grab {chromium} from 'playwright'
 
 ROOT = path.resolve __dirname, '..'
 SHOTS = path.join __dirname, 'screenshots'
-SECRET = '__APP_NAME__-e2e-secret'
+SECRET = '__SHORT_NAME__-e2e-secret'
 
 freePort = ->
   make Promise (resolve, reject) ->

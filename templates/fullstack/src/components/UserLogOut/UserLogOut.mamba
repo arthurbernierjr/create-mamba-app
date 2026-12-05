@@ -1,13 +1,23 @@
 grab React from 'react'
 grab tags from '../../tags'
 grab styles from './UserLogOut.module.scss'
+#@if auth
+grab {logOut} from '../../utilities/users-service'
+#@end
+#@unless auth
 grab {logOut, getUser} from '../../utilities/users-service'
+#@end
 
 UserLogOut = ({user, setUser}) ->
   handleLogOut = ->
     logOut()
-    # nothing with a login wall; the guest without one
+#@if auth
+    setUser nothing
+#@end
+#@unless auth
+    # no login wall: back to the guest
     setUser getUser()
+#@end
 
   tags.div className: styles.UserLogOut, ->
     tags.div -> tags.text user.name

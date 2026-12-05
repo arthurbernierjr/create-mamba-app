@@ -1,0 +1,33 @@
+# Scratch directories for the specs: under the OS temp dir (never under a
+# dot-directory: Express's sendFile refuses absolute paths with a dot segment),
+# removed when the spec ends.
+grab fs from 'fs'
+grab os from 'os'
+grab path from 'path'
+
+made = []
+
+scratch = (label :: String) :: String ->
+  dir = fs.mkdtempSync path.join(os.tmpdir(), "create-mamba-app-#{label}-")
+  made.push dir
+  dir
+
+cleanup = ->
+  forEvery dir in made
+    fs.rmSync dir, {recursive: yes, force: yes}
+  made.length = 0
+  return
+
+# Every file below a directory, relative, sorted; node_modules skipped.
+filesUnder = (dir :: String) :: String[] ->
+  out = []
+  walk = (sub) ->
+    forEvery entry in fs.readdirSync path.join(dir, sub), {withFileTypes: yes}
+      keepGoing if entry.name is 'node_modules' or entry.name is '.git'
+      rel = if sub then "#{sub}/#{entry.name}" otherwise entry.name
+      if entry.isDirectory() then walk rel otherwise out.push rel
+    return
+  walk ''
+  out.sort()
+
+share {scratch, cleanup, filesUnder}

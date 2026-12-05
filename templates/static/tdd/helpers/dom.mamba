@@ -1,0 +1,104 @@
+# DOM parity: parse two HTML documents with parse5 (scripting off, so <noscript>
+# content is markup too), normalise whitespace, drop the comments a site's
+# parity-allow.txt permits, and report the first difference as a readable path.
+grab fs from 'fs'
+grab parse5 from 'parse5'
+
+# A text node's whitespace is collapsed the way a browser renders it; a node
+# that is only whitespace does not exist.
+normaliseText = (text :: String) :: String -> text.replace(/\s+/g, ' ').trim()
+
+# parity-allow.txt: one rule per line, `comment: <text>` lets a comment node
+# with that (trimmed) text exist on one side only. Blank lines and # comments.
+readAllowed = (file :: String) ->
+  return [] unless fs.existsSync file
+  rules = []
+  forEvery line in fs.readFileSync(file, 'utf8').split '\n'
+    trimmed = line.trim()
+    keepGoing if trimmed is '' or trimmed.charAt(0) is '#'
+    if trimmed.indexOf('comment:') is 0
+      rules.push {comment: trimmed.slice(8).trim()}
+    otherwise
+      panic "parity-allow.txt: unknown rule '#{trimmed}'"
+  rules
+
+allowedComment = (node, rules) ->
+  return no unless node.nodeName is '#comment'
+  text = normaliseText node.data
+  rules.some (rule) -> rule.comment is text
+
+# Turn a parse5 tree into a plain comparable tree.
+simplify = (node, rules) ->
+  consider node.nodeName
+    when '#document' then {kind: 'document', children: simplifyChildren node.childNodes, rules}
+    when '#documentType' then {kind: 'doctype', name: node.name}
+    when '#text'
+      text = normaliseText node.value
+      if text is '' then nothing else {kind: 'text', text}
+    when '#comment'
+      if allowedComment node, rules then nothing else {kind: 'comment', text: normaliseText node.data}
+    otherwise
+      attrs = {}
+      forEvery attr in node.attrs
+        key = if attr.prefix then "#{attr.prefix}:#{attr.name}" else attr.name
+        attrs[key] = attr.value
+      children = if node.nodeName is 'template' then [] else simplifyChildren node.childNodes, rules
+      {kind: 'element', tag: node.tagName, namespace: node.namespaceURI, attrs, children}
+
+simplifyChildren = (nodes, rules) ->
+  out = []
+  forEvery child in nodes
+    simple = simplify child, rules
+    out.push simple if simple?
+  out
+
+parse = (html :: String, rules) -> simplify parse5.parse(html, {scriptingEnabled: no}), rules
+
+describeNode = (node) ->
+  consider node.kind
+    when 'element'
+      id = if node.attrs.id then "##{node.attrs.id}" else ''
+      cls = if node.attrs.class then '.' + node.attrs.class.split(/\s+/).join('.') else ''
+      "<#{node.tag}#{id}#{cls}>"
+    when 'text' then "text #{JSON.stringify node.text.slice 0, 60}"
+    when 'comment' then "comment #{JSON.stringify node.text.slice 0, 60}"
+    otherwise node.kind
+
+# The first difference between two simplified trees, or nothing when equal.
+firstDifference = (left, right, trail = []) ->
+  here = trail.join ' > '
+  if left.kind isnt right.kind
+    return "#{here}: #{describeNode left} vs #{describeNode right}"
+  consider left.kind
+    when 'doctype'
+      return "#{here}: doctype #{left.name} vs #{right.name}" if left.name isnt right.name
+    when 'text', 'comment'
+      return "#{here}: #{describeNode left} vs #{describeNode right}" if left.text isnt right.text
+    when 'element'
+      if left.tag isnt right.tag or left.namespace isnt right.namespace
+        return "#{here}: #{describeNode left} vs #{describeNode right}"
+      keys = Object.keys(left.attrs).concat(Object.keys right.attrs).sort()
+      forEvery key, index in keys
+        keepGoing if index > 0 and keys[index - 1] is key
+        unless key of left.attrs and key of right.attrs and left.attrs[key] is right.attrs[key]
+          return "#{here} > #{describeNode left}: attribute #{key}=#{JSON.stringify left.attrs[key]} vs #{JSON.stringify right.attrs[key]}"
+  if left.children? or right.children?
+    path = trail.concat [describeNode left]
+    count = Math.max left.children.length, right.children.length
+    forEvery index in [0...count] by 1
+      a = left.children[index]
+      b = right.children[index]
+      unless a? then return "#{path.join ' > '}: left ends after #{index} children, right also has #{describeNode b}"
+      unless b? then return "#{path.join ' > '}: right ends after #{index} children, left also has #{describeNode a}"
+      difference = firstDifference a, b, path
+      return difference if difference?
+  nothing
+
+# Compare two HTML files. Returns nothing when they are the same document.
+compareFiles = (originalFile :: String, rebuiltFile :: String, allowFile :: String) ->
+  rules = readAllowed allowFile
+  original = parse fs.readFileSync(originalFile, 'utf8'), rules
+  rebuilt = parse fs.readFileSync(rebuiltFile, 'utf8'), rules
+  firstDifference original, rebuilt
+
+share {normaliseText, readAllowed, parse, firstDifference, compareFiles}
