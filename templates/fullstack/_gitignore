@@ -5,3 +5,6 @@ dist/
 public/js/
 public/css/
 public/index.html
+
+# Playwright writes these on every e2e run; the committed proof is the suite, not the pixels
+tdd/screenshots/*.png
