@@ -12,7 +12,9 @@
 #     between a false condition and its `#@end` are dropped. A file that comes
 #     out empty is not written at all.
 # The api template also has a `_resource/` directory with a model, a router and
-# a spec that are written once per resource the user asked for.
+# a spec that are written once per resource the user asked for. A template may
+# carry a `_template.json` with `only: {file: flag}`: those files (binaries that
+# cannot hold a conditional block) are copied only when the flag is on.
 grab fs from 'fs'
 grab path from 'path'
 grab crypto from 'crypto'
@@ -259,7 +261,13 @@ renderFile = (source :: String, target :: String, context, resource) ->
   fs.chmodSync target, fs.statSync(source).mode
   target
 
-# Walk a template directory; `_resource/` (and any other `_dir`) is skipped.
+# `_template.json` next to a template's files: {only: {relative file: flag}}.
+templateRules = (templateDir :: String) ->
+  file = path.join templateDir, '_template.json'
+  if fs.existsSync file then JSON.parse fs.readFileSync(file, 'utf8') otherwise {}
+
+# Walk a template directory; `_resource/` (and any other `_dir`) is skipped,
+# `_template.json` is read, not copied.
 copyTree = (from :: String, to :: String, context, written) ->
   forEvery entry in fs.readdirSync from, {withFileTypes: yes}
     source = path.join from, entry.name
@@ -267,6 +275,10 @@ copyTree = (from :: String, to :: String, context, written) ->
       keepGoing if entry.name.charAt(0) is '_' or entry.name is 'node_modules'
       copyTree source, path.join(to, entry.name), context, written
     otherwise
+      keepGoing if entry.name is '_template.json'
+      rel = path.relative context.templateDir, source
+      flag = context.only[rel]
+      keepGoing if flag exists and context.flags[flag] isnt yes
       target = renderFile source, path.join(to, targetName entry.name), context, nothing
       written.push path.relative(context.dir, target) if target exists
   return
@@ -330,6 +342,8 @@ generate = (options) ->
   context = buildContext template, answers, {dir, mambascript: options.mambascript, domain: options.domain}
   context.dir = dir
   templateDir = path.join TEMPLATES, template.name
+  context.templateDir = templateDir
+  context.only = templateRules(templateDir).only orElse {}
   written = []
   fs.mkdirSync dir, {recursive: yes}
   copyTree templateDir, dir, context, written

@@ -78,23 +78,21 @@ forEvery template in templates then do (template) ->
         return
 
     if template.name is 'static'
-      it 'matches ../mamba-sites/kingchrissy minus the content files', ->
+      it 'matches ../mamba-sites/kingchrissy minus the content files, and the mamba-sites harness', ->
         unless fs.existsSync SITES
           complain "generate: #{SITES} is missing; the static project was not compared"
           return
-        # the files kingchrissy carries that are content (its page, its script, its assets, its prose) are not compared;
-        # everything else the generated site has in common with it must be identical
-        content = /^(pages\/|client\/|public\/assets\/|public\/index\.html|public\/script\.js|public\/styles\.css|README\.md|parity-allow\.txt)/
+        # kingchrissy's content (its page, its script, its assets, its icon, its prose) is not compared;
+        # what is left (the server) must match once the site's name and port are taken out, and the
+        # harness the site shares with the mamba-sites root must be byte-identical
+        content = /^(pages\/|client\/|public\/|README\.md|parity-allow\.txt)/
         shared = filesUnder(path.join SITES, 'kingchrissy').filter (f) -> not content.test f
-        expect(shared.length).toBeGreaterThan 0
-        forEvery file in shared
-          mine = path.join dir, file
-          expect(fs.existsSync mine).toBe yes
-          theirs = fs.readFileSync path.join(SITES, 'kingchrissy', file)
-          # server.mamba names the site and its port: compare with those two substituted
-          if file is 'server.mamba'
-            expect(fs.readFileSync(mine, 'utf8').replace(/present ".*"/, 'present ""').replace(/or \d+/, 'or 0')).toBe theirs.toString().replace(/present ".*"/, 'present ""').replace(/or \d+/, 'or 0')
-          otherwise
-            expect(fs.readFileSync(mine).equals theirs).toBe yes
+        expect(shared).toEqual ['server.mamba']
+        normalise = (text) ->
+          lines = text.split('\n').filter (line) -> line.trim().charAt(0) isnt '#'
+          lines.join('\n').replace(/present ".*"/g, 'present ""').replace(/or \d+/g, 'or 0')
+        expect(normalise fs.readFileSync(path.join(dir, 'server.mamba'), 'utf8')).toBe normalise fs.readFileSync(path.join(SITES, 'kingchrissy', 'server.mamba'), 'utf8')
+        forEvery file in ['check.js', 'tdd/helpers/dom.mamba', 'tdd/helpers/harness.mamba']
+          expect(fs.readFileSync(path.join(dir, file)).equals fs.readFileSync(path.join SITES, file)).toBe yes
         return
     return

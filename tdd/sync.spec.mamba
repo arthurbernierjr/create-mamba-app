@@ -37,20 +37,25 @@ plans = [
     reference: path.join SIBLINGS, 'mamba-sites'
     site: 'kingchrissy'
     answers: {name: 'kingchrissy', title: '👑 King Chrissy', port: 3000, subdomain: 'xochrismarie', music: yes, gate: no}
-    # the static template's harness comes from mamba-sites (shared helpers) and kingchrissy (the server)
+    # the static template's harness comes from mamba-sites (the shared helpers) and kingchrissy (the server)
     same: [
       ['check.js', 'check.js']
       ['tdd/helpers/dom.mamba', 'tdd/helpers/dom.mamba']
       ['tdd/helpers/harness.mamba', 'tdd/helpers/harness.mamba']
-      ['server.mamba', 'kingchrissy/server.mamba']
-      ['public/favicon.svg', 'kingchrissy/public/favicon.svg']
     ]
+    # the server names the site in its comment and its banner and defaults to its port: compared without those
+    similar: [['server.mamba', 'kingchrissy/server.mamba']]
   }
 ]
 
 afterAll cleanup
 
 read = (file) -> fs.readFileSync file, 'utf8'
+
+# a source without its comment lines, its `present` text and its port number
+normalise = (text :: String) :: String ->
+  lines = text.split('\n').filter (line) -> line.trim().charAt(0) isnt '#'
+  lines.join('\n').replace(/present ".*"/g, 'present ""').replace(/or \d+/g, 'or 0')
 
 forEvery plan in plans then do (plan) ->
   unless fs.existsSync plan.reference
@@ -74,6 +79,11 @@ forEvery plan in plans then do (plan) ->
         [mine, theirs] = if Array.isArray pair then pair otherwise [pair, pair]
         it "#{mine} is byte-identical to the reference's #{theirs}", ->
           expect(read path.join(out, mine)).toBe read path.join(plan.reference, theirs)
+
+    if plan.similar exists
+      forEvery pair in plan.similar then do (pair) ->
+        it "#{pair[0]} is the reference's #{pair[1]} apart from the comments, the banner and the port", ->
+          expect(normalise read path.join(out, pair[0])).toBe normalise read path.join(plan.reference, pair[1])
 
     if plan.everything
       it 'regenerates every file of the reference (nothing missing, nothing extra beyond the generated env files)', ->

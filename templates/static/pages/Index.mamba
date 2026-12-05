@@ -1,0 +1,171 @@
+# The single page as a MambaView template. `npm run build` renders it to
+# public/index.html (do not edit that file; edit this one). Everything that
+# repeats on the page (socials, nav links, link cards, gallery, connect cards)
+# lives in `content` at the top: change the words here, keep the structure.
+grab {MambaView} from 'mambascript'
+grab layout from './Layout'
+
+content =
+  # the frame (pages/Layout.mamba): head, loader, gate, song, nav, footer
+  site:
+    name: '__TITLE__'
+    short: '__LOGO_TOP__'
+    mark: '&#9679;'                  # the brand glyph: a crown, a diamond, an initial
+    title: '__TITLE__ &mdash; Creator. Builder. Original.'
+    tagline: 'Creator&ensp;&middot;&ensp;Builder&ensp;&middot;&ensp;Original'
+    description: '__TITLE__: the official site. Links, story, gallery and every way to connect.'
+    url: 'https://__FULL_SUBDOMAIN__'
+    themeColor: '#08080A'
+    year: '__YEAR__'
+    credit: {href: 'https://bigpoppacode.io', text: '@bigpoppacode'}
+    nav: [
+      {href: '#explore', text: 'Explore'}
+      {href: '#about', text: 'About'}
+      {href: '#gallery', text: 'Gallery'}
+      {href: '#connect', text: 'Connect'}
+    ]
+    socials: [
+      {href: 'https://instagram.com/__SUBDOMAIN__', label: 'Instagram', short: 'IG'}
+      {href: 'https://youtube.com/@__SUBDOMAIN__', label: 'YouTube', short: 'YT'}
+      {href: 'https://tiktok.com/@__SUBDOMAIN__', label: 'TikTok', short: 'TT'}
+    ]
+  hero:
+    lines: ['__LOGO_TOP__', '__LOGO_BOTTOM__']
+    cta: {href: '#explore', text: 'Explore My World'}
+    image: {src: 'assets/images/hero-cutout.png', alt: '__TITLE__'}
+    stats: [
+      {count: '10', suffix: 'K', label: 'Community'}
+      {count: '3', suffix: '+', label: 'Platforms'}
+    ]
+  explore: [
+    {href: 'https://example.com/course', featured: yes, glyph: '&#9733;', title: 'The Course', desc: 'The thing you are known for &mdash; the one link that matters most', price: '$27'}
+    {href: 'https://example.com/shop', glyph: '&#9670;', title: 'Shop My Favorites', desc: 'Curated picks &mdash; the tools, the looks, the essentials'}
+    {href: 'https://youtube.com/@__SUBDOMAIN__', glyph: '&#9654;', title: 'Subscribe on YouTube', desc: 'New videos every week'}
+    {href: 'https://example.com/newsletter', glyph: '&#9993;', title: 'The Newsletter', desc: 'One email a week, no noise'}
+  ]
+  about:
+    image: {src: 'assets/images/about.png', alt: '__TITLE__ portrait'}
+    paragraphs: [
+      'More than a creator &mdash; a movement. __TITLE__ is building something real, one post, one product and one conversation at a time.'
+      'This is where the story, the work and the community meet. Replace these paragraphs with the bio in their voice: what they do, who it is for, and why it matters.'
+      'Real. Consistent. No filter.'
+    ]
+    ctas: [
+      {href: 'https://example.com/course', text: 'Get the Course', primary: yes}
+      {href: 'https://instagram.com/__SUBDOMAIN__', text: 'Follow the Journey'}
+    ]
+  gallery: [
+    {src: 'assets/images/gallery-1.png', alt: '__TITLE__ on set', tall: yes}
+    {src: 'assets/images/gallery-2.png', alt: '__TITLE__ at work'}
+    {src: 'assets/images/gallery-3.png', alt: '__TITLE__ out and about'}
+  ]
+  connect: [
+    {href: 'https://instagram.com/__SUBDOMAIN__', glyph: 'IG', name: 'Instagram', handle: '@__SUBDOMAIN__'}
+    {href: 'https://youtube.com/@__SUBDOMAIN__', glyph: 'YT', name: 'YouTube', handle: '@__SUBDOMAIN__'}
+    {href: 'https://tiktok.com/@__SUBDOMAIN__', glyph: 'TT', name: 'TikTok', handle: '@__SUBDOMAIN__'}
+    {href: 'mailto:hello@__FULL_SUBDOMAIN__', glyph: '@', name: 'Email', handle: 'hello@__FULL_SUBDOMAIN__'}
+  ]
+
+# The template. `content` and `layout` arrive through MambaView's `hardcode`
+# option, so this function may only use the tag functions, those two and its
+# own locals.
+page = ->
+  layout content.site, ->
+
+    comment ' HERO '
+    section class: 'hero', id: 'hero', ->
+      div class: 'hero__bg', ->
+        div class: 'hero__orb hero__orb--1'
+        div class: 'hero__orb hero__orb--2'
+      div class: 'hero__content', ->
+        div class: 'hero__split', ->
+          div class: 'hero__text', ->
+            div class: 'hero__mark reveal', data: {delay: '0.3'}, content.site.mark
+            h1 class: 'hero__title', ->
+              forEvery line, index in content.hero.lines
+                span class: (if index is 0 then 'hero__line reveal' otherwise 'hero__line hero__line--accent reveal'), data: {delay: "0.#{5 + index * 2}"}, line
+            p class: 'hero__tagline reveal', data: {delay: '0.9'}, content.site.tagline
+            div class: 'hero__cta reveal', data: {delay: '1.1'}, ->
+              a href: content.hero.cta.href, class: 'btn btn--primary', content.hero.cta.text
+          div class: 'hero__image reveal', data: {delay: '0.6'}, ->
+            div class: 'hero__image-glow'
+            img src: content.hero.image.src, alt: content.hero.image.alt, class: 'hero__portrait', loading: 'eager'
+        div class: 'hero__stats reveal', data: {delay: '1.3'}, ->
+          forEvery stat, index in content.hero.stats
+            if index > 0 then div class: 'hero__stat-divider'
+            div class: 'hero__stat', ->
+              span class: 'hero__stat-number', data: {count: stat.count}, '0'
+              span class: 'hero__stat-suffix', stat.suffix
+              span class: 'hero__stat-label', stat.label
+      div class: 'hero__scroll reveal', data: {delay: '1.5'}, ->
+        span 'Scroll'
+        div class: 'hero__scroll-line'
+
+    comment ' EXPLORE: the links '
+    section class: 'explore', id: 'explore', ->
+      div class: 'section__container', ->
+        div class: 'section__header', ->
+          span class: 'section__number reveal', '01'
+          h2 class: 'section__title reveal', 'Explore'
+          p class: 'section__subtitle reveal', 'Everything you need, one place.'
+        div class: 'explore__grid', ->
+          forEvery card in content.explore
+            a href: card.href, target: '_blank', rel: 'noopener', class: (if card.featured then 'link-card link-card--featured reveal' otherwise 'link-card reveal'), ->
+              if card.featured then div class: 'link-card__glow'
+              div class: 'link-card__icon', card.glyph
+              div class: 'link-card__content', ->
+                h3 class: 'link-card__title', card.title
+                p class: 'link-card__desc', card.desc
+                if card.price then span class: 'link-card__price', card.price
+              div class: 'link-card__arrow', '&rarr;'
+
+    comment ' ABOUT '
+    section class: 'about', id: 'about', ->
+      div class: 'section__container', ->
+        div class: 'about__layout', ->
+          div class: 'about__visual reveal', ->
+            div class: 'about__image-frame', ->
+              img src: content.about.image.src, alt: content.about.image.alt, class: 'about__photo', loading: 'lazy'
+              div class: 'about__image-border'
+          div class: 'about__text', ->
+            span class: 'section__number reveal', '02'
+            h2 class: 'section__title reveal', 'About'
+            div class: 'about__bio', ->
+              forEvery paragraph in content.about.paragraphs
+                p class: 'reveal', paragraph
+            div class: 'about__cta reveal', ->
+              forEvery cta in content.about.ctas
+                a href: cta.href, target: '_blank', rel: 'noopener', class: (if cta.primary then 'btn btn--primary' otherwise 'btn btn--ghost'), cta.text
+
+    comment ' GALLERY '
+    section class: 'gallery', id: 'gallery', ->
+      div class: 'section__container', ->
+        div class: 'section__header section__header--center', ->
+          span class: 'section__number reveal', '03'
+          h2 class: 'section__title reveal', 'The Vibe'
+        div class: 'gallery__grid', ->
+          forEvery photo in content.gallery
+            div class: (if photo.tall then 'gallery__item gallery__item--tall reveal' otherwise 'gallery__item reveal'), ->
+              img src: photo.src, alt: photo.alt, loading: 'lazy'
+              div class: 'gallery__overlay'
+
+    comment ' CONNECT '
+    section class: 'connect', id: 'connect', ->
+      div class: 'section__container', ->
+        div class: 'section__header section__header--center', ->
+          span class: 'section__number reveal', '04'
+          h2 class: 'section__title section__title--large reveal', ->
+            text "Let's"
+            br()
+            text 'Connect'
+          p class: 'section__subtitle reveal', 'Find me everywhere that matters.'
+        div class: 'connect__grid', ->
+          forEvery card in content.connect
+            a href: card.href, target: '_blank', rel: 'noopener', class: 'connect-card reveal', ->
+              span class: 'connect-card__icon', card.glyph
+              span class: 'connect-card__name', card.name
+              span class: 'connect-card__handle', card.handle
+
+render = -> MambaView.render page, {}, {hardcode: {content, layout}}
+
+share {render, content}
