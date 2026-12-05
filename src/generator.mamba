@@ -1,0 +1,349 @@
+# The generator behind `create-mamba-app` and `mamba-new`. One flow for every
+# template: answers -> copy the template directory -> rename `_gitignore` and
+# `_env` to their dot names -> `npm install`.
+#
+# While a file is copied, text files pass through two filters:
+#   - placeholders: `__APP_NAME__`, `__PORT__`, `__TITLE__`, `__SUBDOMAIN__`,
+#     `__FULL_SUBDOMAIN__`, `__MAMBASCRIPT__`, `__SECRET__`, `__LOGO_TOP__`,
+#     `__LOGO_BOTTOM__`, `__YEAR__`, `__FOLDER__` (unknown `__X__` tokens stay);
+#   - conditional blocks: a line that is only `#@if flag`, `#@unless flag` or
+#     `#@end` (also `//@...` and `<!--@... -->`) is removed, and the lines
+#     between a false condition and its `#@end` are dropped. A file that comes
+#     out empty is not written at all.
+# The api template also has a `_resource/` directory with a model, a router and
+# a spec that are written once per resource the user asked for.
+grab fs from 'fs'
+grab path from 'path'
+grab crypto from 'crypto'
+grab {spawnSync} from 'child_process'
+
+# The package root: next to bin/ and src/ in a checkout, two levels up when
+# this file runs compiled from lib/src/.
+findRoot = ->
+  candidate = path.resolve __dirname, '..'
+  candidate = path.resolve __dirname, '..', '..' unless fs.existsSync path.join(candidate, 'templates')
+  candidate
+
+ROOT = findRoot()
+TEMPLATES = path.join ROOT, 'templates'
+DEFAULT_DOMAIN = 'example.test'
+
+# Files whose contents are copied byte for byte.
+BINARY = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.mp3', '.mp4', '.webm', '.ogg', '.wav', '.woff', '.woff2', '.ttf', '.otf', '.pdf', '.zip']
+
+# `_name` in a template becomes `.name` in the project (npm drops dot files
+# from a published package, and renames .gitignore).
+RENAMED = ['gitignore', 'env', 'env.example', 'npmrc', 'editorconfig']
+
+# ---------------------------------------------------------------- the templates
+
+struct Prompt
+  name :: String
+  kind :: String          # text | number | confirm | list
+  message :: String
+  initial :: Any          # a value, or (context) -> value
+
+struct Template
+  name :: String
+  summary :: String
+  reference :: String
+  prompts :: Prompt[]
+
+slug = (text :: String) :: String ->
+  String(text).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') or 'site'
+
+titleCase = (text :: String) :: String ->
+  words = String(text).replace(/^mamba-/, '').split(/[-_\s]+/).filter (w) -> w.length
+  (w.charAt(0).toUpperCase() + w.slice(1) for w in words).join ' '
+
+templates :: Template[] = [
+  {
+    name: 'static'
+    summary: 'a styled single-page site: Express 5 server, MambaView pages, a page script, the jsdom harness'
+    reference: 'mamba-sites/kingchrissy'
+    prompts: [
+      {name: 'name', kind: 'text', message: 'Project name', initial: (ctx) -> ctx.folder}
+      {name: 'title', kind: 'text', message: 'Site title', initial: (ctx) -> titleCase ctx.answers.name}
+      {name: 'port', kind: 'number', message: 'Port', initial: 3000}
+      {name: 'subdomain', kind: 'text', message: 'Subdomain', initial: (ctx) -> slug ctx.answers.name}
+      {name: 'music', kind: 'confirm', message: 'Theme song with a mute toggle and an autoplay prompt?', initial: no}
+      {name: 'gate', kind: 'confirm', message: 'Entrance gate (a welcome screen the visitor taps through)?', initial: no}
+    ]
+  }
+  {
+    name: 'fullstack'
+    summary: 'Express 5 + JWT API with a React 18 client built with Decision, webpack, seed, jsdom and Playwright specs'
+    reference: 'mamba-goat-cafe'
+    prompts: [
+      {name: 'name', kind: 'text', message: 'Project name', initial: (ctx) -> ctx.folder}
+      {name: 'port', kind: 'number', message: 'Port', initial: 8000}
+      {name: 'mongo', kind: 'confirm', message: 'Use MongoDB (MONGO_URI)? No means the in-memory store', initial: no}
+      {name: 'auth', kind: 'confirm', message: 'Login wall (sign up before ordering)? No lets guests order', initial: yes}
+    ]
+  }
+  {
+    name: 'api'
+    summary: 'Express 5 + JWT API: in-memory Mongoose-shaped store with a MONGO_URI switch, a resource router per resource, supertest'
+    reference: 'mamba-cookout'
+    prompts: [
+      {name: 'name', kind: 'text', message: 'Project name', initial: (ctx) -> ctx.folder}
+      {name: 'port', kind: 'number', message: 'Port', initial: 3000}
+      {name: 'mongo', kind: 'confirm', message: 'Use MongoDB (MONGO_URI)? No means the in-memory store', initial: no}
+      {name: 'resources', kind: 'list', message: 'Resources (plural nouns, comma separated)', initial: 'posts'}
+    ]
+  }
+]
+
+DEFAULT_TEMPLATE = 'fullstack'
+
+templateNamed = (name :: String) :: Template ->
+  found = templates.find (t) -> t.name is name
+  panic make Error "no such template: #{name} (static, fullstack or api)" unless found exists
+  found
+
+# The default answer of a prompt, given what is known so far.
+initialOf = (prompt :: Prompt, ctx) ->
+  if typeof prompt.initial is 'function' then prompt.initial ctx otherwise prompt.initial
+
+# Every prompt answered with its default.
+defaults = (template :: Template, folder :: String) ->
+  ctx = {folder, answers: {}}
+  forEvery prompt in template.prompts
+    ctx.answers[prompt.name] = initialOf prompt, ctx
+  ctx.answers
+
+# ---------------------------------------------------------------- resources (api)
+
+# 'posts' -> {plural: 'posts', singular: 'post', Pascal: 'Post'}; 'categories' -> category / Category
+singular = (plural :: String) :: String ->
+  if /ies$/.test plural then plural.slice(0, -3) + 'y'
+  otherwise if /(ses|xes|zes|ches|shes)$/.test plural then plural.slice 0, -2
+  otherwise if /s$/.test plural then plural.slice 0, -1
+  otherwise plural
+
+camelOf = (name :: String) :: String ->
+  parts = name.split(/[-_\s]+/).filter (p) -> p.length
+  out = ''
+  # (a loop, not a comprehension: `if a then b otherwise c for x in xs` binds the `for` to `c`)
+  forEvery part, i in parts
+    out += if i is 0 then part.toLowerCase() otherwise part.charAt(0).toUpperCase() + part.slice(1).toLowerCase()
+  out
+
+pascalOf = (name :: String) :: String ->
+  camel = camelOf name
+  camel.charAt(0).toUpperCase() + camel.slice 1
+
+parseResources = (text) ->
+  raw = if Array.isArray text then text otherwise String(text orElse '').split /[,\s]+/
+  names = (slug(r) for r in raw when String(r).trim().length)
+  forEvery name in names
+    panic make Error "'#{name}' cannot be a resource: users are built in" if name is 'users' or name is 'user'
+  seen = {}
+  out = []
+  forEvery name in names
+    keepGoing if seen[name]
+    seen[name] = yes
+    one = singular name
+    out.push {plural: name, singular: camelOf(one), Pascal: pascalOf(one)}
+  out
+
+# ---------------------------------------------------------------- context
+
+# The spec of the compiler a generated project depends on: the absolute path of
+# the checkout this package links (`file:../mambascript`), or the published range.
+defaultMambascript = ->
+  pkg = JSON.parse fs.readFileSync path.join(ROOT, 'package.json'), 'utf8'
+  spec = pkg.dependencies.mambascript
+  if spec.indexOf('file:') is 0 then "file:#{path.resolve ROOT, spec.slice 5}" otherwise spec
+
+logoWords = (name :: String) :: String[] ->
+  words = String(name).replace(/^mamba-/, '').split(/[-_\s]+/).filter (w) -> w.length
+  words = ['app'] unless words.length
+  top = words[0].toUpperCase()
+  bottom = words.slice(1).join(' ').toUpperCase()
+  bottom = 'APP' unless bottom.length
+  [top, bottom]
+
+# Everything the placeholders and the conditional blocks can see.
+buildContext = (template :: Template, answers, options) ->
+  folder = path.basename options.dir
+  name = String(answers.name orElse folder)
+  port = parseInt answers.port, 10
+  port = initialOf(template.prompts.find((p) -> p.name is 'port'), {folder, answers}) if isNaN port
+  domain = options.domain orElse DEFAULT_DOMAIN
+  subdomain = slug answers.subdomain orElse name
+  [logoTop, logoBottom] = logoWords name
+  resources = if template.name is 'api' then parseResources answers.resources else []
+  flags =
+    mongo: answers.mongo is yes
+    auth: answers.auth isnt no
+    music: answers.music is yes
+    gate: answers.gate is yes
+  values =
+    APP_NAME: name
+    PORT: String port
+    TITLE: String(answers.title orElse titleCase name)
+    SUBDOMAIN: subdomain
+    DOMAIN: domain
+    FULL_SUBDOMAIN: "#{subdomain}.#{domain}"
+    FOLDER: folder
+    MAMBASCRIPT: options.mambascript orElse defaultMambascript()
+    SECRET: crypto.randomBytes(24).toString 'hex'
+    LOGO_TOP: logoTop
+    LOGO_BOTTOM: logoBottom
+    YEAR: String (make Date).getFullYear()
+    MOUNT_IMPORTS: ("grab #{r.singular}Router from './#{r.singular}Router'" for r in resources).join '\n'
+    MOUNTS: ("  {path: '/#{r.plural}', build: #{r.singular}Router}" for r in resources).join '\n'
+    RESOURCE_ROUTES: ("`/#{r.plural}`" for r in resources).join ', '
+  {template: template.name, name, port, folder, subdomain, domain, flags, values, resources, answers}
+
+# ---------------------------------------------------------------- text filters
+
+CONDITION = /^\s*(?:#|\/\/|<!--)\s*@(if|unless|end)\b\s*([\w-]*)\s*(?:-->)?\s*$/
+
+# Drop the marker lines and the blocks whose condition is false.
+applyConditions = (text :: String, flags) :: String ->
+  out = []
+  stack = []
+  forEvery line in text.split '\n'
+    found = line.match CONDITION
+    if found exists
+      word = found[1]
+      flag = found[2]
+      if word is 'end'
+        panic make Error '@end without @if' unless stack.length
+        stack.pop()
+      otherwise
+        value = flags[flag] is yes
+        stack.push (if word is 'if' then value otherwise not value)
+      keepGoing
+    out.push line if stack.every (keep) -> keep
+  panic make Error '@if without @end' if stack.length
+  out.join '\n'
+
+# `__APP_NAME__` and friends; tokens that are not in `values` are left alone.
+applyPlaceholders = (text :: String, values) :: String ->
+  text.replace /__([A-Z][A-Z0-9_]*)__/g, (whole, key) ->
+    if values has key then String values[key] otherwise whole
+
+# `__Resource__`, `__resource__`, `__resources__` for one resource.
+applyResource = (text :: String, resource) :: String ->
+  text.replace(/__Resource__/g, resource.Pascal).replace(/__resources__/g, resource.plural).replace(/__resource__/g, resource.singular)
+
+renderText = (text :: String, context, resource) :: String ->
+  out = applyConditions text, context.flags
+  out = applyResource out, resource if resource exists
+  applyPlaceholders out, context.values
+
+isBinary = (file :: String) :: Boolean -> path.extname(file).toLowerCase() in BINARY
+
+targetName = (base :: String) :: String ->
+  if base.charAt(0) is '_' and base.slice(1) in RENAMED then '.' + base.slice(1) otherwise base
+
+# ---------------------------------------------------------------- copying
+
+# Copy one template file into the project through the filters. Returns the
+# relative path written, or nothing when the file came out empty.
+renderFile = (source :: String, target :: String, context, resource) ->
+  fs.mkdirSync path.dirname(target), {recursive: yes}
+  if isBinary source
+    fs.copyFileSync source, target
+  otherwise
+    text = renderText fs.readFileSync(source, 'utf8'), context, resource
+    return nothing unless text.trim().length
+    fs.writeFileSync target, text
+  fs.chmodSync target, fs.statSync(source).mode
+  target
+
+# Walk a template directory; `_resource/` (and any other `_dir`) is skipped.
+copyTree = (from :: String, to :: String, context, written) ->
+  forEvery entry in fs.readdirSync from, {withFileTypes: yes}
+    source = path.join from, entry.name
+    if entry.isDirectory()
+      keepGoing if entry.name.charAt(0) is '_' or entry.name is 'node_modules'
+      copyTree source, path.join(to, entry.name), context, written
+    otherwise
+      target = renderFile source, path.join(to, targetName entry.name), context, nothing
+      written.push path.relative(context.dir, target) if target exists
+  return
+
+# The api template: models/<singular>.mamba, controllers/<singular>Router.mamba
+# and tdd/<plural>.spec.mamba for every resource.
+writeResources = (templateDir :: String, context, written) ->
+  source = path.join templateDir, '_resource'
+  return unless fs.existsSync source
+  forEvery resource in context.resources
+    targets = [
+      ['model.mamba', path.join('models', "#{resource.singular}.mamba")]
+      ['router.mamba', path.join('controllers', "#{resource.singular}Router.mamba")]
+      ['spec.mamba', path.join('tdd', "#{resource.plural}.spec.mamba")]
+    ]
+    forEvery [file, rel] in targets
+      target = renderFile path.join(source, file), path.join(context.dir, rel), context, resource
+      written.push rel if target exists
+  return
+
+# ---------------------------------------------------------------- manifest
+
+# Append a row shaped like reference-sites/manifest.json; the file is created when missing.
+appendManifest = (file :: String, context) ->
+  rows = if fs.existsSync file then JSON.parse fs.readFileSync(file, 'utf8') else []
+  panic make Error "#{file} is not a JSON array" unless Array.isArray rows
+  top = rows.reduce ((best, row) -> Math.max best, (parseInt(row.index, 10) orElse -1)), -1
+  row =
+    index: top + 1
+    username: context.name
+    subdomain: context.subdomain
+    fullSubdomain: context.values.FULL_SUBDOMAIN
+    port: context.port
+    folderName: context.folder
+  rows.push row
+  fs.mkdirSync path.dirname(file), {recursive: yes}
+  fs.writeFileSync file, JSON.stringify(rows, nothing, 2) + '\n'
+  row
+
+# ---------------------------------------------------------------- install
+
+# `npm install --offline` from the local cache when everything is there,
+# otherwise a normal `npm install`.
+install = (dir :: String, quiet) :: String ->
+  stdio = if quiet then 'pipe' otherwise 'inherit'
+  offline = spawnSync 'npm', ['install', '--offline', '--no-audit', '--no-fund', '--loglevel=error'], {cwd: dir, stdio, encoding: 'utf8'}
+  return 'offline' if offline.status is 0
+  online = spawnSync 'npm', ['install', '--no-audit', '--no-fund'], {cwd: dir, stdio, encoding: 'utf8'}
+  panic make Error "npm install failed in #{dir}\n#{online.stderr orElse ''}" unless online.status is 0
+  'online'
+
+# ---------------------------------------------------------------- generate
+
+# options: {template, dir, answers, manifest, install, quiet, mambascript, domain}
+generate = (options) ->
+  template = templateNamed options.template orElse DEFAULT_TEMPLATE
+  dir = path.resolve options.dir
+  if fs.existsSync(dir) and fs.readdirSync(dir).length
+    panic make Error "#{dir} exists and is not empty"
+  answers = Object.assign defaults(template, path.basename dir), options.answers orElse {}
+  context = buildContext template, answers, {dir, mambascript: options.mambascript, domain: options.domain}
+  context.dir = dir
+  templateDir = path.join TEMPLATES, template.name
+  written = []
+  fs.mkdirSync dir, {recursive: yes}
+  copyTree templateDir, dir, context, written
+  writeResources templateDir, context, written
+  manifestRow = if options.manifest exists then appendManifest path.resolve(options.manifest), context otherwise nothing
+  installed = if options.install is no then 'skipped' otherwise install dir, options.quiet
+  {dir, template: template.name, context, files: written.sort(), manifestRow, installed}
+
+# What to do next, printed by the CLI.
+nextSteps = (result) ->
+  lines = ["Created #{result.template} project in #{result.dir}", '', 'Next steps:', "  cd #{path.relative process.cwd(), result.dir}"]
+  lines.push '  npm install' if result.installed is 'skipped'
+  lines.push '  npm run build' if result.template isnt 'api'
+  lines.push '  npm test'
+  lines.push "  npm start          # http://localhost:#{result.context.port}"
+  lines.push ''
+  lines.push 'Scripts: npm run check (both parsers, strict types), npm run smoke (the real server over HTTP).'
+  lines.push "Manifest row ##{result.manifestRow.index} appended for #{result.manifestRow.fullSubdomain}." if result.manifestRow exists
+  lines.join '\n'
+
+share {templates, templateNamed, DEFAULT_TEMPLATE, defaults, initialOf, parseResources, singular, slug, titleCase, logoWords, buildContext, applyConditions, applyPlaceholders, applyResource, renderText, targetName, appendManifest, install, generate, nextSteps, ROOT, TEMPLATES, DEFAULT_DOMAIN, defaultMambascript}

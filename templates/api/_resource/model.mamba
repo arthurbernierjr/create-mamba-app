@@ -1,0 +1,12 @@
+# A __resource__. Edit the schema to fit your data: the router in
+# controllers/__resource__Router.mamba and the spec in tdd/__resources__.spec.mamba
+# only rely on `name` being required and `owner` pointing at the creator.
+grab {Schema, ObjectId, model} from '../config/database'
+
+__resource__Schema = make Schema {
+  name: {type: String, required: yes}
+  description: String
+  owner: {type: ObjectId, ref: 'User'}
+}, {timestamps: yes}
+
+share model '__Resource__', __resource__Schema

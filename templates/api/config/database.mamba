@@ -1,0 +1,31 @@
+# The data layer, chosen once at load: real Mongoose when MONGO_URI is set
+# (required lazily, so the in-memory server never loads it), otherwise the
+# Mongoose-shaped in-memory store in lib/store.mamba. Models import
+# {Schema, ObjectId, model} from here and never know which one they got.
+grab * as memory from '../lib/store'
+grab {store} from '../lib/store'
+
+MONGO_URI = process.env.MONGO_URI
+isMemory = not (MONGO_URI exists and MONGO_URI.length > 0)
+
+mongoose = if isMemory then nothing otherwise require 'mongoose'
+layer = if isMemory then memory otherwise mongoose
+
+Schema = layer.Schema
+ObjectId = layer.Types.ObjectId
+
+# model('Post', schema) registers; model('Post') looks a registered model up.
+model = (name :: String, schema) ->
+  if schema exists then layer.model name, schema otherwise layer.model name
+
+connect = ->
+  if isMemory
+    present 'In-memory store ready (set MONGO_URI to use MongoDB)'
+    return Promise.resolve store
+  mongoose.connection.once 'open', -> present 'MongoDB connected'
+  mongoose.connect MONGO_URI
+
+disconnect = ->
+  if isMemory then Promise.resolve() otherwise mongoose.disconnect()
+
+share {Schema, ObjectId, model, connect, disconnect, isMemory, store}

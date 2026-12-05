@@ -1,0 +1,74 @@
+# One router shape for every resource, after mamba-cookout's resourceRouter:
+#   GET    /list/:count/:offset   public, newest first, populated
+#   GET    /read/:id              public
+#   POST   /create                auth; one object or an array
+#   PUT    /update/:id            auth
+#   PUT    /update                auth; an array of {id, ...changes}
+#   DELETE /delete/:id            auth
+grab express from 'express'
+grab {HttpError, badRequest, notFoundError} from '../lib/errors'
+
+# the paging: `count` defaults to 10, `offset` to 0, never negative
+paging = (params) ->
+  count = Math.abs parseInt(params.count, 10)
+  offset = Math.abs parseInt(params.offset, 10)
+  {count: (if isNaN(count) or count is 0 then 10 otherwise count), offset: (if isNaN offset then 0 otherwise offset)}
+
+# options: {stamp: (item, user) -> item, populate: ['owner', {path, select}]}
+resourceRouter = (Model, options) -> (guards) ->
+  options = options orElse {}
+  populate = options.populate orElse []
+  stamp = options.stamp orElse stampNone
+  router = express.Router()
+
+  withPopulate = (query) ->
+    forEvery spec in populate then query.populate spec
+    query
+
+  router.get '/list{/:count}{/:offset}', (req, res) ->
+    {count, offset} = paging req.params
+    rows = waitForIt withPopulate Model.find({}).sort({_id: -1}).skip(offset).limit(count)
+    res.json rows
+
+  router.get '/read/:id', (req, res) ->
+    doc = waitForIt withPopulate Model.findById req.params.id
+    panic notFoundError "no #{Model.modelName} with id #{req.params.id}" unless doc exists
+    res.json doc
+
+  router.post '/create', guards.bearer, (req, res) ->
+    body = req.body
+    panic badRequest 'a body is required' unless body exists
+    if Array.isArray body
+      created = waitForIt Model.create (stamp(item, req.user) for item in body)
+    otherwise
+      created = waitForIt Model.create stamp(body, req.user)
+    res.status(201).json created
+
+  router.put '/update/:id', guards.bearer, (req, res) ->
+    updated = waitForIt Model.findByIdAndUpdate req.params.id, req.body, {new: yes}
+    panic notFoundError "no #{Model.modelName} with id #{req.params.id}" unless updated exists
+    res.json updated
+
+  router.put '/update', guards.bearer, (req, res) ->
+    panic badRequest 'send an array of {id, ...changes}' unless Array.isArray req.body
+    updated = []
+    forEvery item in req.body
+      changes = Object.assign {}, item
+      thanos changes.id
+      doc = waitForIt Model.findByIdAndUpdate item.id, changes, {new: yes}
+      updated.push doc if doc exists
+    res.json updated
+
+  router.delete '/delete/:id', guards.bearer, (req, res) ->
+    doc = waitForIt Model.findById req.params.id
+    panic notFoundError "no #{Model.modelName} with id #{req.params.id}" unless doc exists
+    waitForIt Model.deleteOne {_id: req.params.id}
+    res.status(204).end()
+
+  router
+
+# how the creator is recorded on a new document
+stampOwner = (item, user) -> Object.assign {owner: user.id}, item
+stampNone = (item, user) -> item
+
+share {resourceRouter, paging, stampOwner, stampNone}

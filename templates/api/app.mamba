@@ -1,0 +1,48 @@
+# The Express app, without listen(), so tests can drive it with supertest and
+# server.mamba can start it: cors, json and urlencoded bodies, static public/,
+# the auth routes at the root, one app.use per router, health, 404 and errors.
+grab path from 'path'
+grab express from 'express'
+grab cors from 'cors'
+grab jwt from 'jsonwebtoken'
+grab bcrypt from 'bcryptjs'
+grab config from './config'
+grab {notFound, errorHandler} from './lib/errors'
+grab {User, publicUser} from './models/user'
+grab auth from './controllers/auth'
+grab {mounts} from './controllers/router'
+
+createApp = ->
+  app = express()
+  app.set 'trust proxy', yes
+  app.use cors()
+  app.use express.json {limit: '1mb'}
+  app.use express.urlencoded {extended: yes}
+  app.use express.static path.join(__dirname, 'public')
+
+  # --- auth ---------------------------------------------------------------------
+  login = auth.loginService User, bcrypt, jwt
+  register = auth.registerService User, bcrypt, jwt
+  bearer = auth.authWith jwt
+  guards = {bearer, verifyAdmin: auth.verifyAdmin, ownerOrAdmin: auth.ownerOrAdmin}
+
+  app.post '/register', register
+  app.post '/login', login
+  app.get '/me', bearer, (req, res) ->
+    me = waitForIt User.findOne {username: req.user.username}
+    return res.status(404).json {msg: 'no such user'} unless me exists
+    res.json publicUser me
+
+  # --- routers (controllers/router.mamba) -----------------------------------------
+  forEvery {path: mountPath, build} in mounts
+    app.use mountPath, build guards
+
+  # --- plain routes ---------------------------------------------------------------
+  app.get '/', (req, res) -> res.json {msg: config.banner}
+  app.get '/health', (req, res) -> res.status(200).json {ok: yes, uptime: process.uptime()}
+
+  app.use notFound
+  app.use errorHandler
+  app
+
+share {createApp}

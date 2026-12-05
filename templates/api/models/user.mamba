@@ -1,0 +1,27 @@
+# The User model: unique username and email, a hashed password, a few profile
+# fields, timestamps on. Admins are the users whose email is ADMIN_EMAIL.
+grab {Schema, model} from '../config/database'
+
+userSchema = make Schema {
+  username: {type: String, unique: yes, required: yes}
+  email: {type: String, unique: yes, required: yes}
+  password: String
+  firstName: String
+  lastName: String
+  bio: String
+  logins: {type: Number, default: 0}
+}, {timestamps: yes}
+
+User = model 'User', userSchema
+
+# the fields a client may set about itself (everything else is server-owned)
+PROFILE_FIELDS = ['firstName', 'lastName', 'bio']
+
+# the JSON shape of a user: never the password
+publicUser = (doc) ->
+  out = {}
+  forEvery own key, value of (doc._doc orElse doc)
+    out[key] = value unless key is 'password'
+  out
+
+share {User, userSchema, publicUser, PROFILE_FIELDS}

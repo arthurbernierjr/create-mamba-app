@@ -1,0 +1,89 @@
+# Authentication, after mamba-cookout: factories taking (User, bcrypt, jwt) so
+# the wiring in app.mamba reads the same, written with waitForIt. Passwords are
+# bcrypt(hmacSha256(SECRET, password)); tokens are JWTs carrying the public user.
+grab crypto from 'crypto'
+grab config from '../config'
+grab {HttpError, badRequest, unauthorized, forbidden} from '../lib/errors'
+grab {publicUser} from '../models/user'
+
+SECRET = config.secret
+
+hash = (password :: String) :: String ->
+  crypto.createHmac('sha256', SECRET).update(password).digest 'hex'
+
+###
+  Usernames can only have lowercase letters, numbers, dots and underscores,
+  and need at least three characters.
+###
+isUserNameValid = (username) :: Boolean ->
+  typeof username is 'string' and username.length > 2 and /^[a-z0-9_\.]+$/.test username
+
+signToken = (jwt, user) :: String ->
+  jwt.sign {
+    id: String user._id
+    username: user.username
+    email: user.email
+    isAdmin: (user.email orElse '').toLowerCase() is config.adminEmail
+  }, SECRET, {expiresIn: config.tokenTtl}
+
+verifyToken = (jwt, token) ->
+  attempt
+    jwt.verify token, SECRET
+  onFail err
+    panic forbidden (if err.name is 'TokenExpiredError' then 'token expired' otherwise 'bad token')
+
+# --- middleware --------------------------------------------------------------
+
+authWith = (jwt) -> (req, res, next) ->
+  header = req.headers.authorization
+  return res.status(401).json {msg: 'missing Authorization header'} unless header exists
+  [scheme, token] = header.split ' '
+  return res.status(401).json {msg: 'expected a Bearer token'} unless scheme is 'Bearer' and token exists
+  attempt
+    req.user = verifyToken jwt, token
+    next()
+  onFail err
+    next err
+
+verifyAdmin = (req, res, next) ->
+  return res.status(403).json {msg: 'admins only'} unless req.user?.isAdmin is yes
+  next()
+
+# the caller must be the user named in the route, or an admin
+ownerOrAdmin = (param :: String) -> (req, res, next) ->
+  ok = req.user exists and (req.user.username is req.params[param] or req.user.isAdmin is yes)
+  return res.status(403).json {msg: 'you can only change your own account'} unless ok
+  next()
+
+# --- services ----------------------------------------------------------------
+
+cleanBody = (body) ->
+  out = {}
+  forEvery own key, value of body
+    out[key] = if typeof value is 'string' then value.trim() otherwise value
+  out.email = out.email.toLowerCase() if typeof out.email is 'string'
+  thanos out.token
+  out
+
+withToken = (jwt, doc) ->
+  data = {token: signToken jwt, doc}
+  forEvery own key, value of publicUser(doc) then data[key] = value
+  data
+
+loginService = (User, bcrypt, jwt) -> (req, res) ->
+  {username, password} = req.body orElse {}
+  panic badRequest 'username and password are required' unless username exists and password exists
+  found = waitForIt User.findOneAndUpdate {username}, {$inc: {logins: 1}}, {new: yes}
+  panic unauthorized 'no such user' unless found exists
+  panic unauthorized 'wrong password' unless found.password exists and bcrypt.compareSync hash(password), found.password
+  res.status(200).json withToken jwt, found
+
+registerService = (User, bcrypt, jwt) -> (req, res) ->
+  body = cleanBody req.body orElse {}
+  panic badRequest 'password is required' unless typeof body.password is 'string' and body.password.length >= 6
+  panic make HttpError 403, "The username #{body.username} is not a valid username" unless isUserNameValid body.username
+  body.password = bcrypt.hashSync hash(body.password), bcrypt.genSaltSync(10)
+  created = waitForIt User.create body
+  res.status(201).json withToken jwt, created
+
+share {hash, isUserNameValid, signToken, verifyToken, authWith, verifyAdmin, ownerOrAdmin, cleanBody, withToken, loginService, registerService}

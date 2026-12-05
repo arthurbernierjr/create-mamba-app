@@ -1,0 +1,48 @@
+# The whole project compiles with the type checker in error mode, both parsers
+# produce the same JavaScript, and the app boots through the plain require hook
+# outside jest (jest swaps Node's module loader, so that runs in a child).
+grab fs from 'fs'
+grab path from 'path'
+grab {spawnSync} from 'child_process'
+grab MambaScript from 'mambascript'
+
+ROOT = path.resolve __dirname, '..'
+
+mambaFiles = (dir) ->
+  out = []
+  forEvery entry in fs.readdirSync dir, {withFileTypes: yes}
+    keepGoing if entry.name is 'node_modules' or entry.name.charAt(0) is '.'
+    full = path.join dir, entry.name
+    if entry.isDirectory() then out = out.concat mambaFiles full
+    otherwise if entry.name.slice(-6) is '.mamba' then out.push full
+  out.sort()
+
+compileWith = (file, parser) ->
+  thanos global._root_
+  src = fs.readFileSync file, 'utf8'
+  ast = MambaScript.parse src, {raw: yes, optimise: yes, filename: file, inputSource: file, typeCheck: 'error', parser}
+  MambaScript.js MambaScript.compile ast, {bare: yes}
+
+describe 'the project compiles', ->
+  files = mambaFiles ROOT
+
+  it 'has the server, the store, the routers, the models and the specs', ->
+    expect(files.length).toBeGreaterThan 12
+    return
+
+  it 'passes the strict type checker on every file with both parsers, with identical output', ->
+    forEvery file in files
+      fast = compileWith file, 'fast'
+      peg = compileWith file, 'peg'
+      expect(fast.length).toBeGreaterThan 0
+      expect(fast).toBe peg
+    return
+
+  it 'boots the app through the require hook in a plain node process', ->
+    code = "require('mambascript'); const {createApp} = require('./app.mamba'); const app = createApp(); const s = app.listen(0, () => { const port = s.address().port; fetch('http://localhost:' + port + '/health').then(r => r.json()).then(j => { console.log(JSON.stringify(j.ok)); s.close(); }); });"
+    env = Object.assign {}, process.env, {NODE_ENV: 'test'}
+    thanos env.MONGO_URI
+    r = spawnSync process.execPath, ['-e', code], {cwd: ROOT, encoding: 'utf8', env}
+    expect(r.stderr).toBe ''
+    expect(r.stdout.trim()).toBe 'true'
+    return

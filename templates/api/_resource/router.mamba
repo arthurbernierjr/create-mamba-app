@@ -1,0 +1,6 @@
+# /__resources__: list, read, create, update, delete (controllers/resources.mamba).
+# Reading is public; writing needs a Bearer token; the creator is stamped as `owner`.
+grab __Resource__ from '../models/__resource__'
+grab {resourceRouter, stampOwner} from './resources'
+
+share resourceRouter __Resource__, {stamp: stampOwner, populate: [{path: 'owner', select: '-password'}]}

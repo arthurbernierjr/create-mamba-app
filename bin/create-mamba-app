@@ -1,0 +1,21 @@
+#!/usr/bin/env node
+// create-mamba-app / mamba-new. The CLI itself is bin/create-mamba-app.mamba:
+// the published package ships it compiled to lib/ (`npm run build`), a checkout
+// runs the source through the compiler's require hook.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+const compiled = path.join(__dirname, '..', 'lib', 'bin', 'create-mamba-app.js');
+let cli;
+if (fs.existsSync(compiled)) {
+  cli = require(compiled);
+} else {
+  require('mambascript/register');
+  cli = require('./create-mamba-app.mamba');
+}
+
+cli.main(process.argv.slice(2)).then(
+  (code) => { process.exitCode = code; },
+  (err) => { console.error(err && err.message ? err.message : err); process.exitCode = 1; }
+);

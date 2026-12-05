@@ -1,0 +1,118 @@
+grab jwt from 'jsonwebtoken'
+grab {api, reset, register, login, bearer, account, config} from './helpers/api'
+grab {User} from '../models/user'
+grab {hash} from '../controllers/auth'
+
+beforeEach reset
+
+describe 'auth: register', ->
+  it 'creates the user, hashes the password and answers with a token', ->
+    body = waitForIt register 'ann'
+    expect(body.username).toBe 'ann'
+    expect(body.password).toBeUndefined()
+    expect(typeof body.token).toBe 'string'
+    stored = waitForIt User.findOne {username: 'ann'}
+    expect(stored.password).not.toBe 'pw-ann-123'
+    expect(stored.password).toMatch /^\$2[aby]\$/
+    expect(jwt.verify(body.token, config.secret).username).toBe 'ann'
+    return
+
+  it 'lowercases email and trims every string field', ->
+    body = waitForIt register 'bob', {email: '  Bob@Example.COM ', firstName: ' Bob '}
+    expect(body.email).toBe 'bob@example.com'
+    expect(body.firstName).toBe 'Bob'
+    return
+
+  it 'rejects an invalid username with 403', ->
+    forEvery bad in ['Ann', 'an', 'a n', 'ann!']
+      res = waitForIt api().post('/register').send account bad
+      expect(res.status).toBe 403
+      expect(res.body.msg).toMatch /not a valid username/
+    return
+
+  it 'rejects duplicates with 400 (unique username and email)', ->
+    waitForIt register 'ann'
+    dupUser = waitForIt api().post('/register').send account 'ann', {email: 'other@example.com'}
+    expect(dupUser.status).toBe 400
+    expect(dupUser.body.msg).toMatch /E11000/
+    dupMail = waitForIt api().post('/register').send account 'ann2', {email: 'ann@example.com'}
+    expect(dupMail.status).toBe 400
+    return
+
+  it 'needs a password of at least six characters', ->
+    res = waitForIt api().post('/register').send account 'ann', {password: 'short'}
+    expect(res.status).toBe 400
+    return
+
+describe 'auth: login', ->
+  beforeEach -> waitForIt register 'ann'; return
+
+  it 'returns a token and the user without the password, and counts logins', ->
+    res = waitForIt login 'ann'
+    expect(res.status).toBe 200
+    expect(res.body.password).toBeUndefined()
+    expect(res.body.logins).toBe 1
+    payload = jwt.verify res.body.token, config.secret
+    expect(payload.username).toBe 'ann'
+    expect(payload.isAdmin).toBe no
+    expect(payload.exp - payload.iat).toBe 7 * 24 * 3600
+    again = waitForIt login 'ann'
+    expect(again.body.logins).toBe 2
+    return
+
+  it 'answers 401 for a wrong password and for an unknown user', ->
+    expect((waitForIt login 'ann', 'nope').status).toBe 401
+    unknown = waitForIt login 'zed'
+    expect(unknown.status).toBe 401
+    expect(unknown.body.msg).toMatch /no such user/
+    return
+
+  it 'needs both fields', ->
+    res = waitForIt api().post('/login').send {username: 'ann'}
+    expect(res.status).toBe 400
+    return
+
+  it 'uses bcrypt over an HMAC of the password (the mamba-cookout scheme)', ->
+    bcrypt = require 'bcryptjs'
+    waitForIt User.findOneAndUpdate {username: 'ann'}, {password: bcrypt.hashSync hash('legacy-pass'), bcrypt.genSaltSync(10)}
+    expect((waitForIt login 'ann', 'legacy-pass').status).toBe 200
+    return
+
+  it 'marks the ADMIN_EMAIL user as admin', ->
+    waitForIt register 'boss', {email: config.adminEmail}
+    res = waitForIt login 'boss'
+    expect(jwt.verify(res.body.token, config.secret).isAdmin).toBe yes
+    return
+
+describe 'auth: bearer tokens', ->
+  it 'guards routes: missing header 401, malformed 401, bad or expired token 403, good token 200', ->
+    ann = waitForIt register 'ann'
+    expect((waitForIt api().get '/me').status).toBe 401
+    expect((waitForIt api().get('/me').set 'Authorization', 'Basic abc').status).toBe 401
+    expect((waitForIt api().get('/me').set 'Authorization', 'Bearer not.a.token').status).toBe 403
+    expired = jwt.sign {username: 'ann'}, config.secret, {expiresIn: -10}
+    res = waitForIt api().get('/me').set bearer expired
+    expect(res.status).toBe 403
+    expect(res.body.msg).toMatch /expired/
+    forged = jwt.sign {username: 'ann'}, 'other-secret'
+    expect((waitForIt api().get('/me').set bearer forged).status).toBe 403
+    me = waitForIt api().get('/me').set bearer ann.token
+    expect(me.status).toBe 200
+    expect(me.body.username).toBe 'ann'
+    expect(me.body.password).toBeUndefined()
+    return
+
+describe 'plain routes', ->
+  it 'serves the banner, health and a JSON 404', ->
+    expect((waitForIt api().get '/').body.msg).toMatch /__APP_NAME__/
+    health = waitForIt api().get '/health'
+    expect(health.body.ok).toBe yes
+    gone = waitForIt api().get '/nowhere'
+    expect(gone.status).toBe 404
+    expect(gone.body.msg).toMatch /no route for GET \/nowhere/
+    return
+
+  it 'rejects malformed JSON with 400', ->
+    res = waitForIt api().post('/login').set('Content-Type', 'application/json').send '{"username": '
+    expect(res.status).toBe 400
+    return

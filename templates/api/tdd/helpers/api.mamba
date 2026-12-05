@@ -1,0 +1,32 @@
+# Shared test plumbing: one app per spec file (jest isolates modules per file),
+# a fresh store before each test, and sign-up/login shortcuts.
+# Never a real database: the tests run against the in-memory store.
+thanos process.env.MONGO_URI
+process.env.NODE_ENV = 'test'
+grab request from 'supertest'
+grab {createApp} from '../../app'
+grab {store} from '../../lib/store'
+grab config from '../../config'
+
+app = createApp()
+api = -> request app
+
+reset = ->
+  store.reset()
+  return
+
+account = (name :: String, extra) ->
+  Object.assign {username: name, email: "#{name}@example.com", password: "pw-#{name}-123", firstName: name}, extra orElse {}
+
+# register and return the response body ({token, ...user}); `id` is the string id
+register = (name :: String, extra) ->
+  res = waitForIt api().post('/register').send account name, extra
+  panic make Error "register #{name} failed: #{res.status} #{JSON.stringify res.body}" unless res.status is 201
+  Object.assign {id: res.body._id}, res.body
+
+login = (name :: String, password) ->
+  waitForIt api().post('/login').send {username: name, password: password orElse "pw-#{name}-123"}
+
+bearer = (token :: String) -> {Authorization: "Bearer #{token}"}
+
+share {app, api, reset, register, login, bearer, account, store, config}

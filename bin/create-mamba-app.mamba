@@ -1,0 +1,146 @@
+# create-mamba-app / mamba-new: the command line around src/generator.mamba.
+#   npx create-mamba-app [--template static|fullstack|api] [--yes] [--manifest FILE] <dir>
+# Prompts for whatever the flags leave out; `--yes` takes every default.
+grab path from 'path'
+grab prompts from 'prompts'
+grab {templates, templateNamed, DEFAULT_TEMPLATE, defaults, initialOf, generate, nextSteps} from '../src/generator'
+
+USAGE = """
+  Usage: create-mamba-app [options] <dir>      (also: mamba-new, npx create-mamba-app)
+
+  Options:
+    --template <name>     static | fullstack | api   (default: #{DEFAULT_TEMPLATE}; asked when missing)
+    --yes, -y             take every default instead of asking
+    --manifest <file>     append a row {index, username, subdomain, fullSubdomain, port, folderName}
+    --skip-install        do not run npm install
+    --mambascript <spec>  the mambascript dependency of the new project (default: the one this tool links)
+    --domain <domain>     the domain under the subdomain (default: example.test)
+    --help, -h            this text
+
+  Answers may be given as flags: --name, --port, --title, --subdomain, --resources a,b,
+    --mongo / --no-mongo, --auth / --no-auth, --music / --no-music, --gate / --no-gate.
+
+  Templates:
+#{("    #{t.name.padEnd 10} #{t.summary} (from #{t.reference})" for t in templates).join '\n'}
+"""
+
+# ---------------------------------------------------------------- arguments
+
+VALUE_FLAGS = ['template', 'manifest', 'mambascript', 'domain', 'name', 'port', 'title', 'subdomain', 'resources']
+BOOLEAN_FLAGS = ['mongo', 'auth', 'music', 'gate']
+
+parseArgs = (argv) ->
+  args = {yes: no, help: no, skipInstall: no, values: {}, dirs: []}
+  i = 0
+  while i < argv.length
+    arg = argv[i]
+    i += 1
+    if arg is '--help' or arg is '-h' then args.help = yes
+    otherwise if arg is '--yes' or arg is '-y' then args.yes = yes
+    otherwise if arg is '--skip-install' then args.skipInstall = yes
+    otherwise if arg.indexOf('--') is 0
+      eq = arg.indexOf '='
+      key = if eq > 0 then arg.slice 2, eq otherwise arg.slice 2
+      inline = if eq > 0 then arg.slice eq + 1 otherwise nothing
+      if key in VALUE_FLAGS
+        value = inline
+        unless value exists
+          value = argv[i]
+          i += 1
+        panic make Error "--#{key} needs a value" unless value exists
+        consider key
+          when 'template' then args.template = value
+          when 'manifest' then args.manifest = value
+          when 'mambascript' then args.mambascript = value
+          when 'domain' then args.domain = value
+          otherwise args.values[key] = value
+      otherwise if key in BOOLEAN_FLAGS
+        args.values[key] = if inline exists then inline isnt 'false' and inline isnt 'no' otherwise yes
+      otherwise if key.indexOf('no-') is 0 and key.slice(3) in BOOLEAN_FLAGS
+        args.values[key.slice 3] = no
+      otherwise
+        panic make Error "unknown option --#{key}\n#{USAGE}"
+    otherwise
+      args.dirs.push arg
+  args.dir = args.dirs[0]
+  args
+
+# ---------------------------------------------------------------- prompts
+
+# A prompts question for one template prompt.
+questionFor = (prompt, ctx) ->
+  initial = initialOf prompt, ctx
+  consider prompt.kind
+    when 'number' then {type: 'number', name: prompt.name, message: prompt.message, initial}
+    when 'confirm' then {type: 'confirm', name: prompt.name, message: prompt.message, initial}
+    otherwise {type: 'text', name: prompt.name, message: prompt.message, initial}
+
+cancelled = -> panic make Error 'cancelled'
+
+# Which template? From --template, else the default under --yes, else a menu.
+chooseTemplate = (args, options) ->
+  return templateNamed args.template if args.template exists
+  return templateNamed DEFAULT_TEMPLATE if args.yes
+  prompts.inject options.inject if options.inject exists
+  answer = waitForIt prompts {
+    type: 'select'
+    name: 'template'
+    message: 'Which kind of project?'
+    choices: ({title: "#{t.name}: #{t.summary}", value: t.name} for t in templates)
+    initial: templates.findIndex (t) -> t.name is DEFAULT_TEMPLATE
+  }, {onCancel: cancelled}
+  templateNamed answer.template
+
+# Every answer: flags first, then defaults under --yes, then the prompts, one at
+# a time so a later default can depend on an earlier answer.
+collectAnswers = (template, args, options) ->
+  folder = path.basename path.resolve(args.dir)
+  ctx = {folder, answers: {}}
+  prompts.inject options.inject if options.inject exists
+  forEvery prompt in template.prompts
+    if args.values has prompt.name
+      ctx.answers[prompt.name] = args.values[prompt.name]
+    otherwise if args.yes
+      ctx.answers[prompt.name] = initialOf prompt, ctx
+    otherwise
+      answer = waitForIt prompts questionFor(prompt, ctx), {onCancel: cancelled}
+      ctx.answers[prompt.name] = answer[prompt.name]
+  ctx.answers
+
+# ---------------------------------------------------------------- main
+
+# options.inject: canned prompt answers (tests); options.log: where to print.
+main = (argv, options) ->
+  options = options orElse {}
+  log = options.log orElse (line) -> present line
+  attempt
+    args = parseArgs argv
+  onFail err
+    log err.message
+    return 1
+  if args.help
+    log USAGE
+    return 0
+  unless args.dir exists
+    log USAGE
+    return 1
+  attempt
+    template = waitForIt chooseTemplate args, options
+    answers = waitForIt collectAnswers template, args, options
+    result = waitForIt generate {
+      template: template.name
+      dir: args.dir
+      answers
+      manifest: args.manifest
+      install: not args.skipInstall
+      quiet: options.quiet
+      mambascript: args.mambascript
+      domain: args.domain
+    }
+    log nextSteps result
+    0
+  onFail err
+    log "create-mamba-app: #{err.message}"
+    1
+
+share {main, parseArgs, USAGE}

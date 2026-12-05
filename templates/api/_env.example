@@ -1,0 +1,7 @@
+# Copy to .env (or export in the shell). Every value has a default; see config.mamba.
+PORT=__PORT__
+SECRET=change-me
+TOKEN_TTL=7d
+ADMIN_EMAIL=admin@example.com
+# Set MONGO_URI to use MongoDB through Mongoose; leave it unset for the in-memory store.
+#MONGO_URI=mongodb://localhost/__APP_NAME__

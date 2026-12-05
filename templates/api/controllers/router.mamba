@@ -1,0 +1,11 @@
+# Every mounted router in one place. Each entry is a factory taking the auth
+# guards, so a router never imports jwt. Add a line here for a new resource.
+grab userRouter from './userRouter'
+__MOUNT_IMPORTS__
+
+mounts = [
+  {path: '/users', build: userRouter}
+__MOUNTS__
+]
+
+share {mounts}

@@ -1,0 +1,30 @@
+# Users: the list and the profiles (never the password), and the profile
+# update by the owner or an admin.
+grab express from 'express'
+grab {User, publicUser, PROFILE_FIELDS} from '../models/user'
+grab {paging} from './resources'
+grab {badRequest, notFoundError} from '../lib/errors'
+
+SAFE = '-password'
+
+share (guards) ->
+  router = express.Router()
+
+  router.get '/list{/:count}{/:offset}', guards.bearer, (req, res) ->
+    {count, offset} = paging req.params
+    res.json waitForIt User.find({}).sort({_id: -1}).skip(offset).limit(count).select SAFE
+
+  router.get '/read/:username', guards.bearer, (req, res) ->
+    user = waitForIt User.findOne {username: req.params.username}
+    panic notFoundError "no user named #{req.params.username}" unless user exists
+    res.json publicUser user
+
+  router.put '/update/:username', guards.bearer, guards.ownerOrAdmin('username'), (req, res) ->
+    changes = {}
+    forEvery key in PROFILE_FIELDS then changes[key] = req.body[key] if req.body[key] exists
+    panic badRequest 'nothing to update' unless Object.keys(changes).length
+    updated = waitForIt User.findOneAndUpdate {username: req.params.username}, changes, {new: yes}
+    panic notFoundError 'no such user' unless updated exists
+    res.json publicUser updated
+
+  router

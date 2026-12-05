@@ -1,0 +1,152 @@
+# The in-memory data layer has to behave like the slice of Mongoose the
+# routers use. These are the contracts the routers are written against.
+grab {Store, Schema, ObjectId, StoreError} from '../lib/store'
+
+makeStore = ->
+  store = make Store
+  categorySchema = make Schema {name: {type: String, unique: yes}}
+  tableSchema = make Schema {
+    name: String
+    category: {type: ObjectId, ref: 'Category'}
+    users: [{type: ObjectId, ref: 'User'}]
+    seats: {type: Number, default: 4}
+    kind: {type: String, enum: ['open', 'closed']}
+  }, {timestamps: yes}
+  userSchema = make Schema {
+    username: {type: String, unique: yes, required: yes}
+    password: String
+    logins: {type: Number, default: 0}
+    follows: [{type: ObjectId, ref: 'User'}]
+    links: [{title: String, url: String}]
+    hasAppAccess: {type: Boolean, default: no}
+  }
+  Category = store.model 'Category', categorySchema
+  Table = store.model 'Table', tableSchema
+  User = store.model 'User', userSchema
+  {store, Category, Table, User}
+
+describe 'store: schema', ->
+  {User, Table} = makeStore()
+  beforeEach -> User.rows.clear(); Table.rows.clear()
+
+  it 'creates documents with an _id, defaults and casts', ->
+    u = waitForIt User.create {username: 'ann', password: 'x', hasAppAccess: 'true', logins: '2'}
+    expect(typeof u._id).toBe 'string'
+    expect(u._id.length).toBe 24
+    expect(u.logins).toBe 2
+    expect(u.hasAppAccess).toBe yes
+    expect(u.follows).toEqual []
+    return
+
+  it 'enforces required, enum and unique (code 11000 like Mongo)', ->
+    waitForIt expect(User.create {password: 'x'}).rejects.toThrow /required/
+    waitForIt expect(Table.create {name: 't', kind: 'ajar'}).rejects.toThrow /not a valid enum/
+    waitForIt User.create {username: 'ann'}
+    err = nothing
+    attempt
+      waitForIt User.create {username: 'ann'}
+    onFail e
+      err = e
+    expect(err).toBeInstanceOf StoreError
+    expect(err.code).toBe 11000
+    expect(err.message).toMatch /E11000 duplicate key/
+    return
+
+  it 'adds timestamps when asked and keeps unknown keys', ->
+    t = waitForIt Table.create {name: 't', extra: 'kept'}
+    expect(t.createdAt).toBeInstanceOf Date
+    expect(t.updatedAt).toBeInstanceOf Date
+    expect(t.extra).toBe 'kept'
+    expect(t.seats).toBe 4
+    return
+
+  it 'exposes _doc and serialises with toJSON', ->
+    u = waitForIt User.create {username: 'ann', password: 'secret'}
+    keys = (k for own k, v of u._doc)
+    expect(keys).toContain 'password'
+    expect(JSON.parse(JSON.stringify u).username).toBe 'ann'
+    return
+
+describe 'store: queries', ->
+  {store, User, Table, Category} = makeStore()
+  beforeEach ->
+    store.reset()
+    waitForIt User.create ({username: "user#{i}", logins: i} for i in [1..5])
+    return
+
+  it 'chains sort, skip, limit and select, and is thenable', ->
+    page = waitForIt User.find({}).sort({_id: -1}).skip(1).limit(2).select('-password')
+    expect((u.username for u in page)).toEqual ['user4', 'user3']
+    expect(page[0].password).toBeUndefined()
+    names = waitForIt User.find({}).sort('-logins').limit(1)
+    expect(names[0].username).toBe 'user5'
+    return
+
+  it 'supports comparison, $in, $regex and $or filters', ->
+    expect((waitForIt User.find {logins: {$gte: 4}}).length).toBe 2
+    expect((waitForIt User.find {username: {$in: ['user1', 'user2']}}).length).toBe 2
+    expect((waitForIt User.find {username: {$regex: '^USER1$', $options: 'i'}}).length).toBe 1
+    expect((waitForIt User.find {$or: [{logins: 1}, {logins: 2}]}).length).toBe 2
+    expect(waitForIt User.countDocuments {logins: {$lt: 3}}).toBe 2
+    return
+
+  it 'finds one, by id, and returns null when missing', ->
+    ann = waitForIt User.findOne {username: 'user1'}
+    expect(waitForIt User.findById ann._id).toMatchObject {username: 'user1'}
+    expect(waitForIt User.findOne {username: 'nobody'}).toBeNull()
+    expect(waitForIt User.findById 'ffffffffffffffffffffffff').toBeNull()
+    return
+
+  it 'matches array fields by membership and populates references', ->
+    cat = waitForIt Category.create {name: 'food'}
+    [a, b] = waitForIt User.find({username: {$in: ['user1', 'user2']}}).sort 'username'
+    table = waitForIt Table.create {name: 'brunch', category: cat._id, users: [a._id, b._id]}
+    expect((waitForIt Table.find {users: a._id}).length).toBe 1
+    full = waitForIt Table.findById(table._id).populate('category').populate {path: 'users', select: '-password'}
+    expect(full.category.name).toBe 'food'
+    expect((u.username for u in full.users)).toEqual ['user1', 'user2']
+    expect(full.users[0].password).toBeUndefined()
+    plain = waitForIt Table.findById table._id
+    expect(plain.category).toBe cat._id
+    return
+
+describe 'store: updates and deletes', ->
+  {store, User} = makeStore()
+  beforeEach ->
+    store.reset()
+    waitForIt User.create {username: 'ann', logins: 1}
+    waitForIt User.create {username: 'bob'}
+    return
+
+  it 'applies $inc, $set, $addToSet, $pull and plain objects', ->
+    bob = waitForIt User.findOne {username: 'bob'}
+    updated = waitForIt User.findOneAndUpdate {username: 'ann'}, {$inc: {logins: 1}, $addToSet: {follows: bob._id}}, {new: yes}
+    expect(updated.logins).toBe 2
+    expect(updated.follows).toEqual [bob._id]
+    again = waitForIt User.findOneAndUpdate {username: 'ann'}, {$addToSet: {follows: bob._id}}, {new: yes}
+    expect(again.follows.length).toBe 1
+    pulled = waitForIt User.findByIdAndUpdate again._id, {$pull: {follows: bob._id}, password: 'pw'}, {new: yes}
+    expect(pulled.follows).toEqual []
+    expect(pulled.password).toBe 'pw'
+    old = waitForIt User.findOneAndUpdate {username: 'ann'}, {$set: {logins: 10}}
+    expect(old.logins).toBe 2
+    expect((waitForIt User.findOne {username: 'ann'}).logins).toBe 10
+    return
+
+  it 'returns null for a missing document and respects unique on update', ->
+    expect(waitForIt User.findOneAndUpdate {username: 'zed'}, {logins: 1}).toBeNull()
+    waitForIt expect(User.findOneAndUpdate {username: 'bob'}, {username: 'ann'}).rejects.toMatchObject {code: 11000}
+    return
+
+  it 'updates many, deletes, and saves documents', ->
+    r = waitForIt User.updateMany {}, {hasAppAccess: yes}
+    expect(r.modifiedCount).toBe 2
+    ann = waitForIt User.findOne {username: 'ann'}
+    ann.set 'logins', 99
+    ann.set {password: 'x'}
+    saved = waitForIt ann.save()
+    expect(saved.logins).toBe 99
+    expect((waitForIt User.findById ann._id).password).toBe 'x'
+    expect(waitForIt User.deleteOne {username: 'bob'}).toEqual {deletedCount: 1}
+    expect(waitForIt User.countDocuments {}).toBe 1
+    return

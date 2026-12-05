@@ -1,0 +1,20 @@
+# Start the API: `npm start` (or `mamba server.mamba`). PORT and the other
+# settings come from .env or the environment; see .env.example.
+grab {load} from './lib/env'
+load()
+grab {createApp} from './app'
+grab config from './config'
+grab {connect} from './config/database'
+
+start = ->
+  waitForIt connect()
+  server = createApp().listen config.port, ->
+    present "__APP_NAME__ listening on http://localhost:#{config.port} (#{process.env.NODE_ENV orElse 'development'})"
+  shutdown = (signal :: String) ->
+    present "#{signal}: closing"
+    server.close -> process.exit 0
+  process.on 'SIGINT', -> shutdown 'SIGINT'
+  process.on 'SIGTERM', -> shutdown 'SIGTERM'
+  return
+
+start()

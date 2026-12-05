@@ -1,0 +1,48 @@
+grab {api, reset, register, bearer} from './helpers/api'
+
+beforeEach reset
+
+describe '__resources__', ->
+  it 'is public to read and auth-only to write, and stamps the owner', ->
+    expect((waitForIt api().post('/__resources__/create').send {name: 'First'}).status).toBe 401
+    ann = waitForIt register 'ann'
+    created = waitForIt api().post('/__resources__/create').set(bearer ann.token).send {name: 'First'}
+    expect(created.status).toBe 201
+    expect(created.body.name).toBe 'First'
+    expect(created.body.owner).toBe ann.id
+    expect(typeof created.body._id).toBe 'string'
+    read = waitForIt api().get "/__resources__/read/#{created.body._id}"
+    expect(read.status).toBe 200
+    expect(read.body._id).toBe created.body._id
+    expect(read.body.owner.username).toBe 'ann'
+    expect(read.body.owner.password).toBeUndefined()
+    expect((waitForIt api().get '/__resources__/read/ffffffffffffffffffffffff').status).toBe 404
+    return
+
+  it 'lists newest first with count and offset, updates one and many, deletes, validates', ->
+    ann = waitForIt register 'ann'
+    ids = []
+    forEvery i in [1..3]
+      res = waitForIt api().post('/__resources__/create').set(bearer ann.token).send {name: "Item #{i}"}
+      ids.push res.body._id
+    list = waitForIt api().get '/__resources__/list/2/0'
+    expect(list.status).toBe 200
+    expect((d.name for d in list.body)).toEqual ['Item 3', 'Item 2']
+    rest = waitForIt api().get '/__resources__/list/10/2'
+    expect((d.name for d in rest.body)).toEqual ['Item 1']
+    expect((waitForIt api().get '/__resources__/list').body.length).toBe 3
+    upd = waitForIt api().put("/__resources__/update/#{ids[0]}").set(bearer ann.token).send {name: 'renamed'}
+    expect(upd.body.name).toBe 'renamed'
+    bulk = waitForIt api().put('/__resources__/update').set(bearer ann.token).send [{id: ids[1], description: 'a'}, {id: ids[2], description: 'b'}, {id: 'missing-id', description: 'c'}]
+    expect(bulk.status).toBe 200
+    expect((d.description for d in bulk.body)).toEqual ['a', 'b']
+    notArray = waitForIt api().put('/__resources__/update').set(bearer ann.token).send {id: ids[1]}
+    expect(notArray.status).toBe 400
+    gone = waitForIt api().delete("/__resources__/delete/#{ids[0]}").set bearer ann.token
+    expect(gone.status).toBe 204
+    expect((waitForIt api().delete("/__resources__/delete/#{ids[0]}").set bearer ann.token).status).toBe 404
+    expect((waitForIt api().get '/__resources__/list').body.length).toBe 2
+    invalid = waitForIt api().post('/__resources__/create').set(bearer ann.token).send {description: 'no name'}
+    expect(invalid.status).toBe 400
+    expect(invalid.body.msg).toMatch /required/
+    return

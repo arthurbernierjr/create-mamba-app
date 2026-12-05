@@ -1,0 +1,8 @@
+# Loaded by lib/env.mamba when the server starts (never by the tests).
+PORT=__PORT__
+SECRET=__SECRET__
+TOKEN_TTL=7d
+ADMIN_EMAIL=admin@example.com
+#@if mongo
+MONGO_URI=mongodb://localhost/__APP_NAME__
+#@end
