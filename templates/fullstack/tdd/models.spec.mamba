@@ -1,0 +1,144 @@
+# The models on their own: the order maths (extPrice, orderTotal, totalQty,
+# orderId) and the user's password handling, against the in-memory store.
+grab './helpers/env'
+grab bcrypt from 'bcryptjs'
+grab {store} from '../lib/store'
+grab {seed} from '../config/seed'
+grab User from '../models/user'
+grab Item from '../models/item'
+grab Category from '../models/category'
+grab {Order, orderTotal, totalQty, orderId} from '../models/order'
+
+beforeEach ->
+  store.reset()
+  waitForIt seed()
+  return
+
+describe 'models: order maths', ->
+  it 'computes the totals as pure functions of the line items', ->
+    order = {lineItems: [{qty: 2, item: {price: 5.95}}, {qty: 1, item: {price: 1.95}}], isPaid: no}
+    expect(orderTotal order).toBe 0 + 2 * 5.95 + 1 * 1.95
+    expect(totalQty order).toBe 3
+    expect(orderTotal {lineItems: [], isPaid: no}).toBe 0
+    expect(totalQty {lineItems: [], isPaid: no}).toBe 0
+    expect(orderId '64f1c2d3e4a5b6c7d8e9f0ab').toBe 'E9F0AB'
+    return
+
+  it 'getCart upserts one unpaid order per user and returns the same one until checkout', ->
+    cart = waitForIt Order.getCart 'aaaaaaaaaaaaaaaaaaaaaaaa'
+    expect(cart.isPaid).toBe no
+    expect(cart.lineItems).toEqual []
+    expect(cart.user).toBe 'aaaaaaaaaaaaaaaaaaaaaaaa'
+    again = waitForIt Order.getCart 'aaaaaaaaaaaaaaaaaaaaaaaa'
+    expect(again.id).toBe cart.id
+    other = waitForIt Order.getCart 'bbbbbbbbbbbbbbbbbbbbbbbb'
+    expect(other.id).not.toBe cart.id
+    cart.isPaid = yes
+    waitForIt cart.save()
+    fresh = waitForIt Order.getCart 'aaaaaaaaaaaaaaaaaaaaaaaa'
+    expect(fresh.id).not.toBe cart.id
+    return
+
+  it 'addItemToCart embeds a copy of the item and bumps qty on repeats; the virtuals follow', ->
+    burger = waitForIt Item.findOne {name: 'Hamburger'}
+    taco = waitForIt Item.findOne {name: 'Taco'}
+    cart = waitForIt Order.getCart 'aaaaaaaaaaaaaaaaaaaaaaaa'
+    waitForIt cart.addItemToCart burger.id
+    expect(cart.lineItems.length).toBe 1
+    expect(cart.lineItems[0].qty).toBe 1
+    expect(cart.lineItems[0].item.name).toBe 'Hamburger'
+    expect(cart.lineItems[0].extPrice).toBe 5.95
+    waitForIt cart.addItemToCart burger.id
+    waitForIt cart.addItemToCart taco.id
+    expect((li.qty for li in cart.lineItems)).toEqual [2, 1]
+    expect(cart.lineItems[0].extPrice).toBe 2 * 5.95
+    expect(cart.orderTotal).toBe 0 + 2 * 5.95 + 1 * 1.95
+    expect(cart.totalQty).toBe 3
+    expect(cart.orderId).toBe cart.id.slice(-6).toUpperCase()
+    # a later price change never touches the copy in the order
+    waitForIt Item.updateOne {_id: burger.id}, {price: 99}
+    reloaded = waitForIt Order.getCart 'aaaaaaaaaaaaaaaaaaaaaaaa'
+    expect(reloaded.lineItems[0].item.price).toBe 5.95
+    return
+
+  it 'setItemQty sets, and removes the line item at zero or less', ->
+    burger = waitForIt Item.findOne {name: 'Hamburger'}
+    cart = waitForIt Order.getCart 'aaaaaaaaaaaaaaaaaaaaaaaa'
+    waitForIt cart.addItemToCart burger.id
+    waitForIt cart.setItemQty burger.id, 4
+    expect(cart.lineItems[0].qty).toBe 4
+    expect(cart.totalQty).toBe 4
+    expect(cart.orderTotal).toBe 4 * 5.95
+    waitForIt cart.setItemQty burger.id, 0
+    expect(cart.lineItems.length).toBe 0
+    expect(cart.orderTotal).toBe 0
+    # an item that is not in the cart is left alone
+    waitForIt cart.setItemQty burger.id, 2
+    expect(cart.lineItems.length).toBe 0
+    return
+
+  it 'serialises with the virtuals and the id, on the order and on each line item', ->
+    burger = waitForIt Item.findOne {name: 'Hamburger'}
+    cart = waitForIt Order.getCart 'aaaaaaaaaaaaaaaaaaaaaaaa'
+    waitForIt cart.addItemToCart burger.id
+    json = JSON.parse JSON.stringify cart
+    expect(json.id).toBe cart.id
+    expect(json.orderTotal).toBe 5.95
+    expect(json.totalQty).toBe 1
+    expect(json.orderId).toBe cart.orderId
+    expect(json.lineItems[0].extPrice).toBe 5.95
+    expect(json.lineItems[0].id).toBe json.lineItems[0]._id
+    expect(json.lineItems[0].item.__v).toBeUndefined()
+    return
+
+describe 'models: user', ->
+  it 'hashes the password before save and compares with bcrypt', ->
+    user = waitForIt User.create {name: 'Ann', email: 'ann@example.com', password: 'secret'}
+    expect(user.password).not.toBe 'secret'
+    expect(user.password).toMatch /^\$2[aby]\$/
+    expect(waitForIt bcrypt.compare 'secret', user.password).toBe yes
+    stored = waitForIt User.findOne {email: 'ann@example.com'}
+    expect(stored.password).toBe user.password
+    return
+
+  it 'does not hash the hash again when saving without a password change', ->
+    user = waitForIt User.create {name: 'Ann', email: 'ann@example.com', password: 'secret'}
+    hash = user.password
+    user.name = 'Ann B'
+    waitForIt user.save()
+    expect(user.password).toBe hash
+    user.password = 'changed'
+    waitForIt user.save()
+    expect(user.password).not.toBe hash
+    expect(waitForIt bcrypt.compare 'changed', user.password).toBe yes
+    return
+
+  it 'hides the password from JSON and the JWT payload, but keeps it on the document', ->
+    user = waitForIt User.create {name: 'Ann', email: 'ann@example.com', password: 'secret'}
+    json = JSON.parse JSON.stringify user
+    expect(json.password).toBeUndefined()
+    expect(Object.keys(json).sort()).toEqual ['__v', '_id', 'createdAt', 'email', 'name', 'updatedAt']
+    expect(user.password).toBeDefined()
+    # what jwt.sign sees is the same toJSON
+    expect(JSON.parse(JSON.stringify {user}).user.password).toBeUndefined()
+    return
+
+  it 'trims and lowercases the email, requires the fields, enforces minlength 3 and a unique email', ->
+    user = waitForIt User.create {name: 'Ann', email: '  Ann@Example.COM ', password: 'secret'}
+    expect(user.email).toBe 'ann@example.com'
+    waitForIt expect(User.create {email: 'x@example.com', password: 'secret'}).rejects.toThrow /name.*required/
+    waitForIt expect(User.create {name: 'X', email: 'x@example.com', password: 'ab'}).rejects.toThrow /shorter than the minimum allowed length \(3\)/
+    waitForIt expect(User.create {name: 'Dup', email: 'ann@example.com', password: 'secret'}).rejects.toMatchObject {code: 11000}
+    return
+
+describe 'models: menu', ->
+  it 'seeds 7 categories and 22 items, each item pointing at its category', ->
+    expect(waitForIt Category.countDocuments {}).toBe 7
+    expect(waitForIt Item.countDocuments {}).toBe 22
+    items = waitForIt Item.find({}).populate('category').exec()
+    forEvery item in items
+      expect(item.category.name).toBeDefined()
+    wine = items.find (i) -> i.name is 'Wine'
+    expect(wine.category.name).toBe 'Drinks'
+    expect(wine.category.sortOrder).toBe 70
+    return

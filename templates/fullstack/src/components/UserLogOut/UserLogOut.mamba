@@ -1,0 +1,17 @@
+grab React from 'react'
+grab tags from '../../tags'
+grab styles from './UserLogOut.module.scss'
+grab {logOut, getUser} from '../../utilities/users-service'
+
+UserLogOut = ({user, setUser}) ->
+  handleLogOut = ->
+    logOut()
+    # nothing with a login wall; the guest without one
+    setUser getUser()
+
+  tags.div className: styles.UserLogOut, ->
+    tags.div -> tags.text user.name
+    tags.div className: styles.email, -> tags.text user.email
+    tags.button {className: 'btn-sm', onClick: handleLogOut}, 'LOG OUT'
+
+share UserLogOut

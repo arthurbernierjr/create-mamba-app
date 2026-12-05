@@ -1,0 +1,44 @@
+# A user: the password is hashed before every save and never leaves in JSON.
+grab bcrypt from 'bcryptjs'
+grab {Schema, model} from '../config/database'
+
+SALT_ROUNDS :: Int = 6
+
+# what the API (and the JWT payload) show for a user: no password
+struct PublicUser
+  _id :: Any
+  name :: String
+  email :: String
+
+userSchema = make Schema {
+  name: {type: String, required: yes}
+  email: {
+    type: String
+    unique: yes
+    trim: yes
+    lowercase: yes
+    required: yes
+  }
+  password: {
+    type: String
+    trim: yes
+    minlength: 3
+    required: yes
+  }
+}, {
+  timestamps: yes
+  toJSON: {
+    transform: (doc, ret) ->
+      thanos ret.password
+      ret
+  }
+}
+
+userSchema.pre 'save', (next) ->
+  # 'this' is the user document
+  return next() unless @isModified 'password'
+  # update the password with the computed hash
+  @password = waitForIt bcrypt.hash @password, SALT_ROUNDS
+  return next()
+
+share model 'User', userSchema

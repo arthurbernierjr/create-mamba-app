@@ -1,0 +1,50 @@
+grab React from 'react'
+grab {useState, useEffect} from 'react'
+grab tags from '../../tags'
+grab styles from './OrderHistoryPage.module.scss'
+grab {Link} from 'react-router-dom'
+grab * as ordersAPI from '../../utilities/orders-api'
+grab Logo from '../../components/Logo/Logo'
+grab UserLogOut from '../../components/UserLogOut/UserLogOut'
+grab OrderList from '../../components/OrderList/OrderList'
+grab OrderDetail from '../../components/OrderDetail/OrderDetail'
+
+{$} = tags
+
+OrderHistoryPage = ({user, setUser}) ->
+  # --- State ---
+  [orders, setOrders] = useState []
+  [activeOrder, setActiveOrder] = useState nothing
+
+  # --- Side Effects ---
+  loadOrderHistory = ->
+    # Load previous orders (paid)
+    fetchOrderHistory = ->
+      orders = waitForIt ordersAPI.getOrderHistory()
+      setOrders orders
+      # If no orders, activeOrder will be set to null below
+      setActiveOrder orders[0] orElse nothing
+    fetchOrderHistory()
+    return
+  useEffect loadOrderHistory, []
+
+  # --- Event Handlers ---
+  handleSelectOrder = (order) ->
+    setActiveOrder order
+
+  # --- Rendered UI ---
+  tags.main className: styles.OrderHistoryPage, ->
+    tags.aside className: styles.aside, ->
+      $ Logo
+      $ Link, {to: '/orders/new', className: 'button btn-sm'}, 'NEW ORDER'
+      $ UserLogOut, {user, setUser}
+    $ OrderList, {
+      orders
+      activeOrder
+      handleSelectOrder
+    }
+    $ OrderDetail, {
+      order: activeOrder
+    }
+
+share OrderHistoryPage

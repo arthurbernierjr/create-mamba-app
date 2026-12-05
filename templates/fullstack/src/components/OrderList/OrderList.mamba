@@ -1,0 +1,18 @@
+grab React from 'react'
+grab tags from '../../tags'
+grab OrderListItem from '../OrderListItem/OrderListItem'
+grab styles from './OrderList.module.scss'
+
+{$} = tags
+
+OrderList = ({orders, activeOrder, handleSelectOrder}) ->
+  orderItems = orders.map (o) ->
+    $ OrderListItem, {order: o, isSelected: o is activeOrder, handleSelectOrder, key: o._id}
+
+  tags.main className: styles.OrderList, ->
+    if orderItems.length
+      $ React.Fragment, orderItems
+    otherwise
+      tags.span className: styles.noOrders, -> tags.text 'No Previous Orders'
+
+share OrderList

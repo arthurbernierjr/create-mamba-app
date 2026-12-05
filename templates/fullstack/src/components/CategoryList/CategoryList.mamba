@@ -1,0 +1,18 @@
+grab React from 'react'
+grab tags from '../../tags'
+grab styles from './CategoryList.module.scss'
+
+CategoryList = ({categories, activeCat, setActiveCat}) ->
+  tags.ul className: styles.CategoryList, ->
+    # (forEach, not forEvery: MambaScript variables are function scoped, so a
+    # closure made in a loop would see the last category)
+    categories.forEach (cat) ->
+      tags.li {
+        key: cat
+        className: (if cat is activeCat then styles.active otherwise '')
+        # FYI, `className: cat is activeCat and 'active'` also works, with a warning
+        onClick: -> setActiveCat cat
+      }, cat
+    return
+
+share CategoryList

@@ -1,0 +1,49 @@
+# The cart is the unpaid order of the logged in user; history is the paid ones.
+grab {Order} from '../../models/order'
+
+# A cart is the unpaid order for a user
+cart = (req, res) ->
+  attempt
+    cart = waitForIt Order.getCart req.user._id
+    res.status(200).json cart
+  onFail e
+    res.status(400).json {msg: e.message}
+
+# Add an item to the cart
+addToCart = (req, res) ->
+  attempt
+    cart = waitForIt Order.getCart req.user._id
+    waitForIt cart.addItemToCart req.params.id
+    res.status(200).json cart
+  onFail e
+    res.status(400).json {msg: e.message}
+
+# Updates an item's qty in the cart
+setItemQtyInCart = (req, res) ->
+  attempt
+    cart = waitForIt Order.getCart req.user._id
+    waitForIt cart.setItemQty req.body.itemId, req.body.newQty
+    res.status(200).json cart
+  onFail e
+    res.status(400).json {msg: e.message}
+
+# Update the cart's isPaid property to true
+checkout = (req, res) ->
+  attempt
+    cart = waitForIt Order.getCart req.user._id
+    cart.isPaid = yes
+    waitForIt cart.save()
+    res.status(200).json cart
+  onFail e
+    res.status(400).json {msg: e.message}
+
+# Return the logged in user's paid order history
+history = (req, res) ->
+  # Sort most recent orders first
+  attempt
+    orders = waitForIt Order.find({user: req.user._id, isPaid: yes}).sort('-updatedAt').exec()
+    res.status(200).json orders
+  onFail e
+    res.status(400).json {msg: e.message}
+
+share {cart, addToCart, setItemQtyInCart, checkout, history}

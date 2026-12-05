@@ -1,0 +1,209 @@
+# End to end in a real browser (Playwright + Chromium): the built client served
+# by the real server over HTTP. Sign up, browse categories, add to the cart,
+# change a quantity, check out, see the history, log out; then the same pages
+# at phone, tablet and desktop widths with screenshots in tdd/screenshots/.
+# `npm run build` must have produced public/ (the spec builds it when missing).
+grab fs from 'fs'
+grab net from 'net'
+grab path from 'path'
+grab {spawn, spawnSync} from 'child_process'
+grab {chromium} from 'playwright'
+
+ROOT = path.resolve __dirname, '..'
+SHOTS = path.join __dirname, 'screenshots'
+SECRET = '__APP_NAME__-e2e-secret'
+
+freePort = ->
+  make Promise (resolve, reject) ->
+    server = net.createServer()
+    server.listen 0, ->
+      port = server.address().port
+      server.close -> resolve port
+    server.on 'error', reject
+    return
+
+sleep = (ms) -> make Promise (resolve) -> setTimeout resolve, ms
+
+# poll until the API answers (401 is an answer)
+waitForServer = (base) ->
+  forEvery tries in [0...200]
+    attempt
+      res = waitForIt fetch "#{base}/api/items"
+      return res.status if res.status exists
+    onFail err
+      waitForIt sleep 100
+  panic make Error "server at #{base} never answered"
+
+buildIfMissing = ->
+  return if fs.existsSync path.join(ROOT, 'public', 'index.html')
+  result = spawnSync 'npm', ['run', 'build'], {cwd: ROOT, encoding: 'utf8'}
+  panic make Error "npm run build failed:\n#{result.stdout}\n#{result.stderr}" unless result.status is 0
+  return
+
+# Without Chromium (`npx playwright install chromium`) the suite is skipped, not failed.
+chromiumReady = fs.existsSync chromium.executablePath()
+suite = if chromiumReady then describe otherwise describe.skip
+complain 'e2e: Chromium is not installed (npx playwright install chromium); skipping the browser suite' unless chromiumReady
+
+suite 'e2e: the built client against the real server in Chromium', ->
+  server = nothing
+  browser = nothing
+  base = nothing
+  pageErrors = []
+  email = "e2e-#{Date.now()}@example.com"
+
+  beforeAll ->
+    buildIfMissing()
+    fs.mkdirSync SHOTS, {recursive: yes}
+    port = waitForIt freePort()
+    base = "http://localhost:#{port}"
+    env = Object.assign {}, process.env, {PORT: String(port), SECRET, NODE_ENV: 'test'}
+    # an empty value, not a missing one: dotenv would read MONGO_URI from .env otherwise
+    env.MONGO_URI = ''
+    server = spawn path.join(ROOT, 'node_modules', '.bin', 'mamba'), ['server.mamba'], {cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe']}
+    server.stderr.on 'data', (chunk) -> process.stderr.write "[server] #{chunk}"
+    waitForIt waitForServer base
+    browser = waitForIt chromium.launch()
+    return
+
+  afterAll ->
+    waitForIt browser.close() if browser exists
+    server.kill() if server exists
+    return
+
+  # a page at a given width that records uncaught errors
+  open = (width, height) ->
+    page = waitForIt browser.newPage {viewport: {width, height}}
+    page.on 'pageerror', (err) -> pageErrors.push "#{width}px: #{err.message}"
+    page
+
+  shot = (page, name) -> waitForIt page.screenshot {path: path.join(SHOTS, "#{name}.png"), fullPage: no}
+
+  it 'signs up, orders, changes quantities, checks out, sees the history and logs out (1440px)', ->
+    page = waitForIt open 1440, 900
+    waitForIt page.goto base
+#@if auth
+    # the auth page: logo and the login form, the h3 toggles to sign up
+    waitForIt page.waitForSelector 'text=__LOGO_TOP__'
+    expect(waitForIt page.textContent 'h3').toBe 'SIGN UP'
+    expect(waitForIt page.isVisible 'button:has-text("LOG IN")').toBe yes
+    waitForIt shot page, '1440-auth-login'
+    waitForIt page.click 'h3'
+    expect(waitForIt page.textContent 'h3').toBe 'LOG IN'
+    waitForIt page.fill 'input[name="name"]', 'Eve'
+    waitForIt page.fill 'input[name="email"]', email
+    waitForIt page.fill 'input[name="password"]', 'secret'
+    expect(waitForIt page.isDisabled 'button:has-text("SIGN UP")').toBe yes
+    waitForIt page.fill 'input[name="confirm"]', 'secret'
+    expect(waitForIt page.isDisabled 'button:has-text("SIGN UP")').toBe no
+    waitForIt shot page, '1440-auth-signup'
+    waitForIt page.click 'button:has-text("SIGN UP")'
+#@end
+
+    # the new order page: categories from the menu, the first one active
+    waitForIt page.waitForSelector 'text=PREVIOUS ORDERS'
+    expect(page.url()).toBe "#{base}/orders/new"
+    expect(waitForIt page.textContent 'ul li:first-child').toBe 'Sandwiches'
+    expect(waitForIt page.locator('ul li').count()).toBe 7
+    waitForIt page.waitForSelector 'text=Hamburger'
+    expect(waitForIt page.locator('button:has-text("ADD")').count()).toBe 3
+    expect(waitForIt page.isVisible 'text=Hungry?').toBe yes
+#@if auth
+    expect(waitForIt page.isVisible 'text=Eve').toBe yes
+    expect(waitForIt page.isVisible "text=#{email}").toBe yes
+#@end
+#@unless auth
+    # no login wall: the visitor is the guest
+    expect(waitForIt page.isVisible 'text=Guest').toBe yes
+#@end
+
+    # browse a category and add to the cart
+    waitForIt page.click 'ul li:has-text("Seafood")'
+    waitForIt page.waitForSelector 'text=Crab Plate'
+    expect(waitForIt page.isVisible 'text=Hamburger').toBe no
+    expect(waitForIt page.locator('button:has-text("ADD")').count()).toBe 3
+    waitForIt page.click 'div:has(> div:text-is("Crab Plate")) button:has-text("ADD")'
+    waitForIt page.waitForSelector 'text=NEW ORDER'
+    waitForIt page.waitForSelector 'section >> text=$14.95'
+    expect(waitForIt page.isVisible 'text=Hungry?').toBe no
+    waitForIt page.click 'div:has(> div:text-is("Whole Lobster")) button:has-text("ADD")'
+    waitForIt page.waitForSelector 'section >> text=$40.90'
+    expect(waitForIt page.textContent 'section span:nth-of-type(1)').toBe '2'
+
+    # quantity + and −
+    waitForIt page.click 'button:has-text("+") >> nth=0'
+    waitForIt page.waitForSelector 'section >> text=$55.85'
+    expect(waitForIt page.textContent 'section span:nth-of-type(1)').toBe '3'
+    waitForIt shot page, '1440-new-order'
+    # − on the lobster line (qty 1 -> 0) removes it; the menu still lists it
+    waitForIt page.click 'button:has-text("−") >> nth=1'
+    waitForIt page.waitForSelector 'section >> text=$29.90'
+    expect(waitForIt page.textContent 'section span:nth-of-type(1)').toBe '2'
+    expect(waitForIt page.locator('div:has(> div:text-is("Whole Lobster")) button:has-text("ADD")').count()).toBe 1
+    expect(waitForIt page.locator('button:has-text("−")').count()).toBe 1
+
+    # checkout lands on the history with the paid order selected
+    waitForIt page.click 'button:has-text("CHECKOUT")'
+    waitForIt page.waitForSelector 'text=Order Id:'
+    expect(page.url()).toBe "#{base}/orders"
+    expect(waitForIt page.isVisible 'text=ORDER').toBe yes
+    expect(waitForIt page.isVisible 'text=TOTAL').toBe yes
+    # Crab Plate x 2 (Whole Lobster was taken back out with the second line's −)
+    expect(waitForIt page.isVisible 'text=2 Items').toBe yes
+    expect(waitForIt page.isVisible 'section >> text=$29.90').toBe yes
+    expect(waitForIt page.textContent 'section').toBe 'TOTAL\u00a0\u00a02$29.90'
+    expect(waitForIt page.locator('button:has-text("+")').count()).toBe 0
+    waitForIt shot page, '1440-order-history'
+
+    # back to a fresh order, then log out
+    waitForIt page.click 'text=NEW ORDER'
+    waitForIt page.waitForSelector 'text=Hungry?'
+    expect(page.url()).toBe "#{base}/orders/new"
+#@if auth
+    waitForIt page.click 'button:has-text("LOG OUT")'
+    waitForIt page.waitForSelector 'button:has-text("LOG IN")'
+    expect(waitForIt page.evaluate -> localStorage.getItem 'token').toBe nothing
+#@end
+    waitForIt page.close()
+    expect(pageErrors).toEqual []
+    return
+
+#@if auth
+  it 'logs in and shows the three pages at 390px and 834px, with screenshots', ->
+#@end
+#@unless auth
+  it 'shows the two pages at 390px and 834px as the guest, with screenshots', ->
+#@end
+    forEvery [width, height] in [[390, 844], [834, 1194]]
+      page = waitForIt open width, height
+      waitForIt page.goto base
+#@if auth
+      waitForIt page.waitForSelector 'button:has-text("LOG IN")'
+      waitForIt shot page, "#{width}-auth-login"
+      waitForIt page.fill 'input[name="email"]', email
+      waitForIt page.fill 'input[name="password"]', 'wrong'
+      waitForIt page.click 'button:has-text("LOG IN")'
+      waitForIt page.waitForSelector 'text=Log In Failed - Try Again'
+      waitForIt page.fill 'input[name="password"]', 'secret'
+      waitForIt page.click 'button:has-text("LOG IN")'
+#@end
+      waitForIt page.waitForSelector 'text=PREVIOUS ORDERS'
+      waitForIt page.waitForSelector 'text=Hamburger'
+      waitForIt page.click 'div:has(> div:text-is("Hot Dog")) button:has-text("ADD")'
+      waitForIt page.waitForSelector 'section >> text=$3.95'
+      waitForIt shot page, "#{width}-new-order"
+      waitForIt page.click 'text=PREVIOUS ORDERS'
+      waitForIt page.waitForSelector 'text=Order Id:'
+      expect(waitForIt page.isVisible 'section >> text=$29.90').toBe yes
+      waitForIt shot page, "#{width}-order-history"
+      waitForIt page.close()
+    expect(pageErrors).toEqual []
+#@if auth
+    forEvery name in ['390-auth-login', '390-new-order', '390-order-history', '834-auth-login', '834-new-order', '834-order-history', '1440-auth-login', '1440-auth-signup', '1440-new-order', '1440-order-history']
+      expect(fs.existsSync path.join(SHOTS, "#{name}.png")).toBe yes
+#@end
+#@unless auth
+    forEvery name in ['390-new-order', '390-order-history', '834-new-order', '834-order-history', '1440-new-order', '1440-order-history']
+      expect(fs.existsSync path.join(SHOTS, "#{name}.png")).toBe yes
+#@end
+    return

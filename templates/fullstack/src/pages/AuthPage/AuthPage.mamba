@@ -1,0 +1,20 @@
+grab React from 'react'
+grab {useState} from 'react'
+grab tags from '../../tags'
+grab styles from './AuthPage.module.scss'
+grab LoginForm from '../../components/LoginForm/LoginForm'
+grab SignUpForm from '../../components/SignUpForm/SignUpForm'
+grab Logo from '../../components/Logo/Logo'
+
+{$} = tags
+
+AuthPage = ({setUser}) ->
+  [showLogin, setShowLogin] = useState yes
+
+  tags.main className: styles.AuthPage, ->
+    tags.div ->
+      $ Logo
+      tags.h3 {onClick: -> setShowLogin not showLogin}, (if showLogin then 'SIGN UP' otherwise 'LOG IN')
+    if showLogin then $ LoginForm, {setUser} otherwise $ SignUpForm, {setUser}
+
+share AuthPage

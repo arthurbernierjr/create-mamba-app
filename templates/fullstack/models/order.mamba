@@ -1,0 +1,105 @@
+# An order is a cart until it is paid. Line items embed a copy of the item, so
+# a price change later never rewrites an old order.
+grab {Schema, ObjectId, model} from '../config/database'
+grab itemSchema from './itemSchema'
+
+# the JSON shapes the virtuals compute from
+struct LineItemShape
+  qty :: Number
+  item :: {price :: Number}
+
+struct OrderShape
+  lineItems :: LineItemShape[]
+  isPaid :: Boolean
+
+lineItemSchema = make Schema {
+  qty: {type: Number, default: 1}
+  item: itemSchema
+}, {
+  timestamps: yes
+  toJSON: {virtuals: yes}
+}
+
+lineItemSchema.virtual('extPrice').get ->
+  # 'this' is bound to the lineItem subdoc
+  @qty * @item.price
+
+orderSchema = make Schema {
+  user: {type: ObjectId, ref: 'User'}
+  lineItems: [lineItemSchema]
+  isPaid: {type: Boolean, default: no}
+}, {
+  timestamps: yes
+  toJSON: {virtuals: yes}
+}
+
+# the maths, as plain typed functions the virtuals and the tests share
+orderTotal = (order :: OrderShape) :: Number ->
+  order.lineItems.reduce ((total, item) -> total + item.qty * item.item.price), 0
+
+totalQty = (order :: OrderShape) :: Number ->
+  order.lineItems.reduce ((total, item) -> total + item.qty), 0
+
+# the last six characters of the id, upper case: what the receipt shows
+orderId = (id :: String) :: String -> id.slice(-6).toUpperCase()
+
+# ('this' is the order document; a local lets the typed helpers accept it)
+orderSchema.virtual('orderTotal').get ->
+  order = @
+  orderTotal order
+orderSchema.virtual('totalQty').get ->
+  order = @
+  totalQty order
+orderSchema.virtual('orderId').get -> orderId @id
+
+# ObjectIds compare with .equals, the store's ids are strings: compare as text
+sameId = (a, b) :: Boolean -> String(a) is String(b)
+
+# compiler: a typed parameter on a function assigned straight to
+# `schema.statics.x` crashes the type walker; name the functions first.
+
+# 'this' is the Order model: the unpaid order for a user, created when missing
+getCart = (userId :: String) ->
+  @findOneAndUpdate(
+    # query
+    {user: userId, isPaid: no}
+    # update
+    {user: userId}
+    # upsert option will create the doc if it doesn't exist
+    {upsert: yes, new: yes}
+  )
+
+# Instance method to add an item to the cart (one more of it when already there)
+addItemToCart = (itemId :: String) ->
+  cart = @
+  # Check if item already in cart
+  lineItem = cart.lineItems.find (lineItem) -> sameId lineItem.item._id, itemId
+  if lineItem
+    lineItem.qty += 1
+  otherwise
+    item = waitForIt model('Item').findById itemId
+    cart.lineItems.push {item}
+  cart.save()
+
+# Instance method to set an item's qty in the cart (removes it at zero)
+setItemQty = (itemId :: String, newQty :: Number) ->
+  # this keyword is bound to the cart (order doc)
+  cart = @
+  # Find the line item in the cart for the menu item
+  lineItem = cart.lineItems.find (lineItem) -> sameId lineItem.item._id, itemId
+  if lineItem and newQty <= 0
+    # Calling deleteOne removes itself from the cart.lineItems array
+    lineItem.deleteOne()
+  otherwise if lineItem
+    # Set the new qty - positive value is assured thanks to prev if
+    lineItem.qty = newQty
+  # return the save() method's promise
+  cart.save()
+
+orderSchema.statics.getCart = getCart
+orderSchema.methods.addItemToCart = addItemToCart
+orderSchema.methods.setItemQty = setItemQty
+
+Order = model 'Order', orderSchema
+
+share {Order, orderTotal, totalQty, orderId, lineItemSchema, orderSchema}

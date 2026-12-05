@@ -1,0 +1,17 @@
+grab NewOrderPage from '../pages/NewOrderPage/NewOrderPage'
+grab OrderHistoryPage from '../pages/OrderHistoryPage/OrderHistoryPage'
+
+routes = [
+  {
+    Component: NewOrderPage
+    key: 'NewOrder'
+    path: '/orders/new'
+  }
+  {
+    Component: OrderHistoryPage
+    key: 'OrderHistory'
+    path: '/orders'
+  }
+]
+
+share routes

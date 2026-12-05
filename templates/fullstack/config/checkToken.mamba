@@ -1,0 +1,22 @@
+# Hey i have a token in the header
+# I need to verify if this token is valid
+# If its valid i need to set the logged in user for the req, res cycle
+grab jwt from 'jsonwebtoken'
+
+checkToken = (req, res, next) ->
+  token = req.get 'Authorization'
+  if token
+    token = token.split(' ')[1]
+    attempt
+      decoded = jwt.verify token, process.env.SECRET
+      req.user = decoded.user
+      req.exp = make Date decoded.exp * 1000
+    onFail err
+      req.user = nothing
+      req.exp = nothing
+    return next()
+  otherwise
+    req.user = nothing
+    return next()
+
+share checkToken

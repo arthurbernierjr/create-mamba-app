@@ -1,0 +1,31 @@
+grab React from 'react'
+grab {useState} from 'react'
+grab tags from '../tags'
+grab {BrowserRouter, Routes, Route, Navigate} from 'react-router-dom'
+grab routes from './routes'
+grab styles from './AppRouter.module.scss'
+grab {getUser} from '../utilities/users-service'
+grab AuthPage from '../pages/AuthPage/AuthPage'
+
+{$} = tags
+
+# The page tree for a logged in user; AuthPage otherwise. `router` lets the
+# tests render the same tree inside a StaticRouter.
+AppRoutes = ({user, setUser}) ->
+  # (built outside a Decision children block: a nested `$` call inside one would
+  # push the page element onto Routes' children as well)
+  pages = routes.map ({Component, key, path}) ->
+    $ Route, {key, path, element: $(Component, {page: key, user, setUser})}
+  fallback = $ Route, {path: '/*', element: $(Navigate, {to: '/orders/new'})}
+  $ Routes, pages.concat [fallback]
+
+AppRouter = ->
+  [user, setUser] = useState getUser()
+  $ BrowserRouter, ->
+    tags.main className: styles.App, ->
+      if user
+        $ AppRoutes, {user, setUser}
+      otherwise
+        $ AuthPage, {setUser}
+
+share {AppRouter, AppRoutes}

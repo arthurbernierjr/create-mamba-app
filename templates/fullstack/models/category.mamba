@@ -1,0 +1,9 @@
+# A menu category: Sandwiches, Seafood, ... ordered by sortOrder.
+grab {Schema, model} from '../config/database'
+
+categorySchema = make Schema {
+  name: {type: String, required: yes}
+  sortOrder: Number
+}, {timestamps: yes}
+
+share model 'Category', categorySchema

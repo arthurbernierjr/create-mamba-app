@@ -1,0 +1,6 @@
+# Read by dotenv when the server starts (server.mamba, seed.mamba); the tests set their own.
+PORT=__PORT__
+SECRET=__SECRET__
+#@if mongo
+MONGO_URI=mongodb://localhost/__APP_NAME__
+#@end

@@ -1,0 +1,10 @@
+grab React from 'react'
+grab {StrictMode} from 'react'
+grab {createRoot} from 'react-dom/client'
+grab tags from './tags'
+grab {AppRouter} from './router'
+
+{$} = tags
+
+root = createRoot document.getElementById 'app'
+root.render $(StrictMode, -> $ AppRouter)

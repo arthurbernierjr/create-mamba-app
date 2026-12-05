@@ -1,0 +1,5 @@
+# Copy to .env. PORT and SECRET have development defaults (server.mamba).
+PORT=__PORT__
+SECRET=change-me
+# Set MONGO_URI to use MongoDB through Mongoose; leave it unset for the in-memory store.
+#MONGO_URI=mongodb://localhost/__APP_NAME__

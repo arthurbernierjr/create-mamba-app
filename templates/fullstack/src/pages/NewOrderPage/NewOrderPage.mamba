@@ -1,0 +1,77 @@
+grab React from 'react'
+grab {useState, useEffect, useRef} from 'react'
+grab tags from '../../tags'
+grab * as itemsAPI from '../../utilities/items-api'
+grab * as ordersAPI from '../../utilities/orders-api'
+grab styles from './NewOrderPage.module.scss'
+grab {Link, useNavigate} from 'react-router-dom'
+grab Logo from '../../components/Logo/Logo'
+grab MenuList from '../../components/MenuList/MenuList'
+grab CategoryList from '../../components/CategoryList/CategoryList'
+grab OrderDetail from '../../components/OrderDetail/OrderDetail'
+grab UserLogOut from '../../components/UserLogOut/UserLogOut'
+
+{$} = tags
+
+NewOrderPage = ({user, setUser}) ->
+  [menuItems, setMenuItems] = useState []
+  [activeCat, setActiveCat] = useState ''
+  [cart, setCart] = useState nothing
+  categoriesRef = useRef []
+  navigate = useNavigate()
+
+  # (MambaScript has no `useEffect ->` ... `, []` continuation: name the effect)
+  loadMenuAndCart = ->
+    getItems = ->
+      items = waitForIt itemsAPI.getAll()
+      categoriesRef.current = items.reduce ((cats, item) ->
+        cat = item.category.name
+        if cats.includes cat then cats otherwise [cats..., cat]
+      ), []
+      setMenuItems items
+      setActiveCat categoriesRef.current[0]
+    getItems()
+    getCart = ->
+      cart = waitForIt ordersAPI.getCart()
+      setCart cart
+    getCart()
+    return
+  useEffect loadMenuAndCart, []
+  # Providing an empty 'dependency array'
+  # results in the effect running after
+  # the FIRST render only
+
+  # -- Event Handlers --
+  handleAddToOrder = (itemId) ->
+    updatedCart = waitForIt ordersAPI.addItemToCart itemId
+    setCart updatedCart
+
+  handleChangeQty = (itemId, newQty) ->
+    updatedCart = waitForIt ordersAPI.setItemQtyInCart itemId, newQty
+    setCart updatedCart
+
+  handleCheckout = ->
+    waitForIt ordersAPI.checkout()
+    navigate '/orders'
+
+  tags.main className: styles.NewOrderPage, ->
+    tags.aside ->
+      $ Logo
+      $ CategoryList, {
+        categories: categoriesRef.current
+        cart: setCart
+        setActiveCat
+      }
+      $ Link, {to: '/orders', className: 'button btn-sm'}, 'PREVIOUS ORDERS'
+      $ UserLogOut, {user, setUser}
+    $ MenuList, {
+      menuItems: menuItems.filter((item) -> item.category.name is activeCat)
+      handleAddToOrder
+    }
+    $ OrderDetail, {
+      order: cart
+      handleChangeQty
+      handleCheckout
+    }
+
+share NewOrderPage

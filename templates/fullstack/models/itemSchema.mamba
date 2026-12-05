@@ -1,0 +1,11 @@
+# The item schema on its own, because Order embeds it in each line item.
+grab {Schema, ObjectId} from '../config/database'
+
+itemSchema = make Schema {
+  name: {type: String, required: yes}
+  emoji: String
+  category: {type: ObjectId, ref: 'Category'}
+  price: {type: Number, required: yes, default: 0}
+}, {timestamps: yes}
+
+share itemSchema

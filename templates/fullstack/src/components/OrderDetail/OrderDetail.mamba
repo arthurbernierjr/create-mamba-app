@@ -1,0 +1,38 @@
+grab React from 'react'
+grab tags from '../../tags'
+grab styles from './OrderDetail.module.scss'
+grab LineItem from '../LineItem/LineItem'
+
+{$} = tags
+
+# Used to display the details of any order, including the cart (unpaid order)
+OrderDetail = ({order, handleChangeQty, handleCheckout}) ->
+  return nothing unless order
+
+  lineItems = order.lineItems
+
+  tags.div className: styles.OrderDetail, ->
+    tags.div className: styles.sectionHeading, ->
+      if order.isPaid
+        tags.span ->
+          tags.text 'ORDER '
+          tags.span '.smaller', -> tags.text order.orderId
+      otherwise
+        tags.span 'NEW ORDER'
+      tags.span (make Date order.updatedAt).toLocaleDateString()
+    tags.div className: "#{styles.lineItemContainer} flex-ctr-ctr flex-col scroll-y", ->
+      if lineItems.length
+        # (the JSX needed a fragment here; Decision collects siblings as it goes)
+        forEvery item in lineItems
+          $ LineItem, {lineItem: item, isPaid: order.isPaid, handleChangeQty, key: item._id}
+        tags.section className: styles.total, ->
+          if order.isPaid
+            tags.span className: styles.right, -> tags.text 'TOTAL  '
+          otherwise
+            tags.button {className: 'btn-sm', onClick: handleCheckout, disabled: not lineItems.length}, 'CHECKOUT'
+          tags.span -> tags.text order.totalQty
+          tags.span className: styles.right, -> tags.text "$#{order.orderTotal.toFixed 2}"
+      otherwise
+        tags.div className: styles.hungry, -> tags.text 'Hungry?'
+
+share OrderDetail
