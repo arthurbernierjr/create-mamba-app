@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Compile every .mamba file of this project with the strict type checker under
-// both MambaScript parsers and require the generated JavaScript to be
+// Compile every .mamba file of this repository with the strict type checker
+// under both MambaScript parsers and require the generated JavaScript to be
 // byte-identical. `npm run check`. Exit 1 on any failure.
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const MambaScript = require("mambascript");
+const MambaScript = require('mambascript');
 
 function mambaFiles(dir) {
   const out = [];

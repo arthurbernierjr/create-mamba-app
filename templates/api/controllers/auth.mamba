@@ -1,4 +1,4 @@
-# Authentication, after mamba-cookout: factories taking (User, bcrypt, jwt) so
+# Authentication factories taking (User, bcrypt, jwt) so
 # the wiring in app.mamba reads the same, written with waitForIt. Passwords are
 # bcrypt(hmacSha256(SECRET, password)); tokens are JWTs carrying the public user.
 grab crypto from 'crypto'

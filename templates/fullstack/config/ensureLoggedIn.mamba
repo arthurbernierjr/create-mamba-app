@@ -1,7 +1,0 @@
-# Only logged-in users get past this middleware.
-ensureLoggedIn = (req, res, next) ->
-  return next() if req.user
-  # the original wrote res.status('401'); Express 5 wants the integer
-  res.status(401).json {msg: 'Unauthorized You Shall Not Pass'}
-
-share ensureLoggedIn

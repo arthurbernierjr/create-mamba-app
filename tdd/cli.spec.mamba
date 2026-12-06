@@ -29,8 +29,8 @@ describe 'cli: parseArgs', ->
     expect(args.skipInstall).toBe yes
     expect(args.values).toEqual {port: '3005', mongo: no, resources: 'a,b'}
     expect(args.dir).toBe 'my-dir'
-    expect(parseArgs(['-y', '--auth', 'd']).values.auth).toBe yes
-    expect(parseArgs(['--music=no', 'd']).values.music).toBe no
+    expect(-> parseArgs ['-y', '--auth', 'd']).toThrow /unknown option/
+    expect(-> parseArgs ['--music=no', 'd']).toThrow /unknown option/
     expect(parseArgs(['-h']).help).toBe yes
     expect(-> parseArgs ['--bogus', 'd']).toThrow /unknown option --bogus/
     expect(-> parseArgs ['--template']).toThrow /needs a value/
@@ -49,8 +49,8 @@ describe 'cli: helpers', ->
     expect(-> parseResources 'users').toThrow /built in/
     expect(singular 'news').toBe 'new'
     expect(slug 'My Site!').toBe 'my-site'
-    expect(titleCase 'mamba-goat-cafe').toBe 'Goat Cafe'
-    expect(logoWords 'mamba-goat-cafe').toEqual ['GOAT', 'CAFE']
+    expect(titleCase 'mamba-starter-app').toBe 'Starter App'
+    expect(logoWords 'mamba-starter-app').toEqual ['STARTER', 'APP']
     expect(logoWords 'shop').toEqual ['SHOP', 'APP']
     expect(targetName '_gitignore').toBe '.gitignore'
     expect(targetName '_env').toBe '.env'
@@ -126,17 +126,13 @@ describe 'cli: create-mamba-app with flags', ->
     expect(isThere api, 'models/post.mamba').toBe no
     expect(fs.readFileSync(path.join(api, 'tdd/tags.spec.mamba'), 'utf8')).toContain "'/tags/create'"
     expect(fs.readFileSync(path.join(api, 'models/article.mamba'), 'utf8')).toContain "share model 'Article', articleSchema"
-    walled = path.join base, 'walled'
-    expect(run(BIN, ['--template', 'fullstack', '-y', '--skip-install', walled]).status).toBe 0
-    expect(isThere walled, 'config/guest.mamba').toBe no
-    expect(fs.readFileSync(path.join(walled, 'app-server.mamba'), 'utf8')).toContain "app.use '/api/items', ensureLoggedIn, itemsRouter"
-    expect(fs.readFileSync(path.join(walled, 'app-server.mamba'), 'utf8')).not.toMatch /#@/
-    open = path.join base, 'open'
-    expect(run(BIN, ['--template', 'fullstack', '-y', '--skip-install', '--no-auth', '--port=8080', open]).status).toBe 0
-    expect(isThere open, 'config/guest.mamba').toBe yes
-    expect(fs.readFileSync(path.join(open, 'app-server.mamba'), 'utf8')).toContain "app.use '/api/items', itemsRouter"
-    expect(fs.readFileSync(path.join(open, 'server.mamba'), 'utf8')).toContain 'orElse 8080'
-    expect(fs.readFileSync(path.join(open, 'src/components/Logo/Logo.mamba'), 'utf8')).toContain "tags.div 'OPEN'"
+    shell = path.join base, 'shell'
+    expect(run(BIN, ['--template', 'fullstack', '-y', '--skip-install', '--port=8080', shell]).status).toBe 0
+    expect(isThere shell, 'routes/api.mamba').toBe yes
+    expect(isThere shell, 'models').toBe no
+    expect(fs.readFileSync(path.join(shell, 'server.mamba'), 'utf8')).toContain 'orElse 8080'
+    expect(fs.readFileSync(path.join(shell, 'src/App.mamba'), 'utf8')).toContain 'Full-stack starter'
+
     return
 
   it 'fails cleanly: no directory, an unknown template, a non-empty directory, an unknown option', ->
@@ -183,13 +179,14 @@ describe 'cli: the interactive prompts', ->
     expect(code).toBe 0
     expect(lines.join '\n').toMatch /Created fullstack project/
     expect(readJson(path.join(dir, 'package.json')).name).toBe 'corner-shop'
-    expect(fs.readFileSync(path.join(dir, 'src/components/Logo/Logo.mamba'), 'utf8')).toContain "tags.div 'CORNER'"
-    expect(fs.readFileSync(path.join(dir, 'src/components/Logo/Logo.mamba'), 'utf8')).toContain "tags.div 'SHOP'"
+    expect(fs.readFileSync(path.join(dir, 'src/App.mamba'), 'utf8')).toContain 'Your next idea starts here.'
+    expect(fs.readFileSync(path.join(dir, 'src/index.html'), 'utf8')).toContain 'Corner Shop'
+
     return
 
   it 'exposes the three templates with their prompts', ->
     expect((t.name forEvery t in templates)).toEqual ['static', 'fullstack', 'api']
-    expect((p.name forEvery p in templates[0].prompts)).toEqual ['name', 'title', 'port', 'subdomain', 'music', 'gate']
-    expect((p.name forEvery p in templates[1].prompts)).toEqual ['name', 'port', 'mongo', 'auth']
+    expect((p.name forEvery p in templates[0].prompts)).toEqual ['name', 'title', 'port', 'subdomain']
+    expect((p.name forEvery p in templates[1].prompts)).toEqual ['name', 'title', 'port']
     expect((p.name forEvery p in templates[2].prompts)).toEqual ['name', 'port', 'mongo', 'resources']
     return

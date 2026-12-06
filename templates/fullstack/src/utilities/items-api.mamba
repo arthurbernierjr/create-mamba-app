@@ -1,9 +1,0 @@
-grab sendRequest from './send-request'
-
-BASE_URL = '/api/items'
-
-getAll = -> sendRequest BASE_URL
-
-getById = (id :: String) -> sendRequest "#{BASE_URL}/#{id}"
-
-share {getAll, getById}

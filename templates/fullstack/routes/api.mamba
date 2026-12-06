@@ -1,0 +1,5 @@
+grab {Router} from 'express'
+api = Router()
+api.get '/hello', (req, res) ->
+  res.json message: 'Hello from MambaScript', version: '2.0'
+share api

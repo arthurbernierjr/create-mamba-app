@@ -1,4 +1,4 @@
-# One router shape for every resource, after mamba-cookout's resourceRouter:
+# A reusable router factory for each generated resource:
 #   GET    /list/:count/:offset   public, newest first, populated
 #   GET    /read/:id              public
 #   POST   /create                auth; one object or an array

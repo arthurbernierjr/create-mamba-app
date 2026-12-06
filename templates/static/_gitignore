@@ -1,6 +1,6 @@
 node_modules/
 .env
-*.log
 public/index.html
 public/app.js
-tdd/screenshots/
+public/js/
+coverage/

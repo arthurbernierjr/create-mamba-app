@@ -49,7 +49,6 @@ struct Prompt
 struct Template
   name :: String
   summary :: String
-  reference :: String
   prompts :: Prompt[]
 
 slug = (text :: String) :: String ->
@@ -62,32 +61,26 @@ titleCase = (text :: String) :: String ->
 templates :: Template[] = [
   {
     name: 'static'
-    summary: 'a styled single-page site: Express 5 server, MambaView pages, a page script, the jsdom harness'
-    reference: 'mamba-sites/kingchrissy'
+    summary: 'minimal MambaView page, browser counter, plain CSS and a static build'
     prompts: [
       {name: 'name', kind: 'text', message: 'Project name', initial: (ctx) -> ctx.folder}
       {name: 'title', kind: 'text', message: 'Site title', initial: (ctx) -> titleCase ctx.answers.name}
       {name: 'port', kind: 'number', message: 'Port', initial: 3000}
       {name: 'subdomain', kind: 'text', message: 'Subdomain', initial: (ctx) -> slug ctx.answers.name}
-      {name: 'music', kind: 'confirm', message: 'Theme song with a mute toggle and an autoplay prompt?', initial: no}
-      {name: 'gate', kind: 'confirm', message: 'Entrance gate (a welcome screen the visitor taps through)?', initial: no}
     ]
   }
   {
     name: 'fullstack'
-    summary: 'Express 5 + JWT API with a React 18 client built with Decision, webpack, seed, jsdom and Playwright specs'
-    reference: 'mamba-goat-cafe'
+    summary: 'minimal React + Decision client and Express API, with a counter and greeting endpoint'
     prompts: [
       {name: 'name', kind: 'text', message: 'Project name', initial: (ctx) -> ctx.folder}
-      {name: 'port', kind: 'number', message: 'Port', initial: 8000}
-      {name: 'mongo', kind: 'confirm', message: 'Use MongoDB (MONGO_URI)? No means the in-memory store', initial: no}
-      {name: 'auth', kind: 'confirm', message: 'Login wall (sign up before ordering)? No lets guests order', initial: yes}
+      {name: 'title', kind: 'text', message: 'App title', initial: (ctx) -> titleCase ctx.answers.name}
+      {name: 'port', kind: 'number', message: 'Port', initial: 3000}
     ]
   }
   {
     name: 'api'
     summary: 'Express 5 + JWT API: in-memory Mongoose-shaped store with a MONGO_URI switch, a resource router per resource, supertest'
-    reference: 'mamba-cookout'
     prompts: [
       {name: 'name', kind: 'text', message: 'Project name', initial: (ctx) -> ctx.folder}
       {name: 'port', kind: 'number', message: 'Port', initial: 3000}
@@ -179,14 +172,13 @@ buildContext = (template :: Template, answers, options) ->
   resources = if template.name is 'api' then parseResources answers.resources otherwise []
   flags =
     mongo: answers.mongo is yes
-    auth: answers.auth isnt no
-    music: answers.music is yes
-    gate: answers.gate is yes
   values =
     APP_NAME: name
     SHORT_NAME: name.replace /^mamba-/, ''
     PORT: String port
     TITLE: String(answers.title orElse titleCase name)
+    TITLE_SOURCE: JSON.stringify String(answers.title orElse titleCase name)
+    TITLE_HTML: String(answers.title orElse titleCase name).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
     SUBDOMAIN: subdomain
     DOMAIN: domain
     FULL_SUBDOMAIN: "#{subdomain}.#{domain}"
@@ -338,7 +330,9 @@ generate = (options) ->
   dir = path.resolve options.dir
   if fs.existsSync(dir) and fs.readdirSync(dir).length
     panic make Error "#{dir} exists and is not empty"
-  answers = Object.assign defaults(template, path.basename dir), options.answers orElse {}
+  supplied = options.answers orElse {}
+  panic 'MongoDB and resource options belong to the API template.' if template.name isnt 'api' and (supplied.mongo exists or supplied.resources exists)
+  answers = Object.assign defaults(template, path.basename dir), supplied
   context = buildContext template, answers, {dir, mambascript: options.mambascript, domain: options.domain}
   context.dir = dir
   templateDir = path.join TEMPLATES, template.name

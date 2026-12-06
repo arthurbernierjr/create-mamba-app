@@ -1,120 +1,19 @@
-# The frame every page shares: the <head> (title, description, canonical URL,
-# Open Graph and Twitter cards, favicon, apple-touch icon, styles.css), the
-# loader, the entrance gate, the theme song with its mute toggle and autoplay
-# prompt, the navigation and the mobile menu, the footer, the back-to-top
-# button and the page script. A page calls `layout site, -> ...sections...`
-# (the second argument is named `inner`: `body` is the tag).
-#
-# MambaView re-evaluates a template from its source, so this function sees no
-# closure variables: pages hand it in through `hardcode` (see Index.mamba) and
-# it may only use the tag functions and its own arguments.
 layout = (site, inner) ->
-  # A boolean attribute (`loop`) renders as `loop=""` when given an empty list.
-  empty = []
-
-  socialLinks = ->
-    forEvery social in site.socials
-      a href: social.href, target: '_blank', rel: 'noopener', 'aria-label': social.label, social.short
-    return
-
   doctype 5
-  comment ' Built by build.mamba from pages/Index.mamba; edit the template, not this file. '
   html lang: 'en', ->
     head ->
-      meta charset: 'UTF-8'
-      meta name: 'viewport', content: 'width=device-width, initial-scale=1.0'
+      meta charset: 'utf-8'
+      meta name: 'viewport', content: 'width=device-width, initial-scale=1'
       title site.title
-      meta name: 'description', content: site.description
-      link rel: 'canonical', href: site.url
-      link rel: 'icon', type: 'image/svg+xml', href: 'favicon.svg'
-      link rel: 'apple-touch-icon', href: 'apple-touch-icon.png'
-      meta name: 'theme-color', content: site.themeColor
-
-      meta property: 'og:title', content: site.title
-      meta property: 'og:description', content: site.description
-      meta property: 'og:type', content: 'website'
-      meta property: 'og:url', content: site.url
-      meta property: 'og:image', content: "#{site.url}/assets/images/og-image.png"
-      meta property: 'og:image:type', content: 'image/png'
-      meta property: 'og:image:width', content: '1280'
-      meta property: 'og:image:height', content: '720'
-      meta property: 'og:image:alt', content: site.title
-      meta name: 'twitter:card', content: 'summary_large_image'
-      meta name: 'twitter:title', content: site.title
-      meta name: 'twitter:description', content: site.description
-      meta name: 'twitter:image', content: "#{site.url}/assets/images/og-image.png"
-
+      meta name: 'description', content: 'A new project built with MambaScript 2.0.'
+      link rel: 'icon', href: 'mamba.png'
       link rel: 'stylesheet', href: 'styles.css'
     body ->
-
-      comment ' Loader '
-      div class: 'loader', id: 'loader', ->
-        div class: 'loader__mark', site.mark
-        div class: 'loader__text', site.name.toUpperCase()
-        div class: 'loader__bar', -> div class: 'loader__fill'
-
-#@if gate
-      comment ' Entrance gate: the visitor taps through (and that tap counts as the gesture a browser wants before sound) '
-      div class: 'gate', id: 'gate', ->
-        div class: 'gate__inner', ->
-          div class: 'gate__mark', site.mark
-          h1 class: 'gate__title', site.name
-          p class: 'gate__text', site.tagline
-          button id: 'gate-enter', class: 'btn btn--primary', 'Enter'
-
-#@end
-#@if music
-      comment ' Theme song (loops; a mute toggle; a prompt when the browser blocks autoplay) '
-      audio id: 'theme-song', preload: 'auto', loop: empty, ->
-        source src: 'assets/audio/theme.mp3', type: 'audio/mpeg'
-      button id: 'mute-toggle', class: 'mute-btn', 'aria-label': 'Mute/Unmute music', title: 'Toggle Music', ->
-        span class: 'mute-icon', site.mark
-      div id: 'music-prompt', class: 'music-prompt hidden', ->
-        div class: 'music-prompt-content', ->
-          div class: 'music-prompt-mark', site.mark
-          p 'tap to enable the soundtrack'
-          button id: 'enable-music-btn', class: 'enable-music-btn', 'PLAY MUSIC'
-
-#@end
-      comment ' Navigation '
-      nav class: 'nav', id: 'nav', ->
-        div class: 'nav__inner', ->
-          a href: '#hero', class: 'nav__logo', ->
-            span class: 'nav__mark', site.mark
-            span class: 'nav__name', site.short
-          div class: 'nav__links', id: 'navLinks', ->
-            forEvery item in site.nav
-              a href: item.href, class: 'nav__link', item.text
-          button class: 'nav__toggle', id: 'navToggle', 'aria-label': 'Toggle menu', ->
-            span()
-            span()
-
-      comment ' Mobile menu '
-      div class: 'mobile-menu', id: 'mobileMenu', ->
-        div class: 'mobile-menu__inner', ->
-          forEvery item, index in site.nav
-            a href: item.href, class: 'mobile-menu__link', data: {index: "0#{index + 1}"}, item.text
-          div class: 'mobile-menu__socials', -> socialLinks()
-
+      header ->
+        a '.brand', href: 'https://mambascript.org', ->
+          img src: 'mamba.png', alt: ''
+          span 'MambaScript'
+        span '.version', '2.0'
       main inner
-
-      comment ' Footer '
-      footer class: 'footer', ->
-        div class: 'footer__inner', ->
-          div class: 'footer__top', ->
-            div class: 'footer__brand', ->
-              span class: 'footer__mark', site.mark
-              span class: 'footer__name', site.name.toUpperCase()
-            div class: 'footer__socials', -> socialLinks()
-          div class: 'footer__bottom', ->
-            p class: 'footer__copy', "&copy; #{site.year} #{site.name}. All rights reserved."
-            p class: 'footer__credit', ->
-              text 'Crafted with '
-              span class: 'footer__heart', '&#10084;'
-              text ' by '
-              a href: site.credit.href, target: '_blank', rel: 'noopener', site.credit.text
-        button class: 'back-to-top', id: 'backToTop', 'aria-label': 'Back to top', '&uarr;'
-
-      script src: 'app.js'
-
+      script src: 'app.js', defer: yes
 share layout

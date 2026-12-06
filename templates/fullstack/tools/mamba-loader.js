@@ -5,7 +5,7 @@
 const MambaScript = require('mambascript');
 
 module.exports = function mambaLoader(source) {
-  const options = Object.assign({ typeCheck: 'warn' }, this.getOptions ? this.getOptions() : {});
+  const options = Object.assign({ typeCheck: 'error' }, this.getOptions ? this.getOptions() : {});
   const callback = this.async();
   const filename = this.resourcePath;
   try {

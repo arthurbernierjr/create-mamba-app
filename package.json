@@ -1,7 +1,7 @@
 {
   "name": "create-mamba-app",
-  "version": "2.0.0",
-  "description": "The MambaScript 2.0 project generator: npx create-mamba-app (or mamba-new) scaffolds a static site, a full-stack app or an API, each extracted from a passing reference project and kept in sync with it by a test.",
+  "version": "2.0.1",
+  "description": "Create a minimal MambaScript 2.0 static site, React + Express full-stack shell, or resource API.",
   "keywords": [
     "mambascript",
     "create",

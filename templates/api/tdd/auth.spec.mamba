@@ -72,7 +72,7 @@ describe 'auth: login', ->
     expect(res.status).toBe 400
     return
 
-  it 'uses bcrypt over an HMAC of the password (the mamba-cookout scheme)', ->
+  it 'uses bcrypt over an HMAC of the password', ->
     bcrypt = require 'bcryptjs'
     waitForIt User.findOneAndUpdate {username: 'ann'}, {password: bcrypt.hashSync hash('legacy-pass'), bcrypt.genSaltSync(10)}
     expect((waitForIt login 'ann', 'legacy-pass').status).toBe 200

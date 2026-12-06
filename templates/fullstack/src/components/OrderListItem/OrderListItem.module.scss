@@ -1,3 +1,0 @@
-.OrderListItem { display: flex; justify-content: space-between; gap: 20px; padding: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; cursor: pointer; font-size: 16px; }
-.OrderListItem > div > div:first-child { margin-bottom: 8px; } .OrderListItem > div > div:last-child { color: var(--muted); }
-.OrderListItem.selected, .OrderListItem:hover { border-color: var(--gold); background: var(--card); }

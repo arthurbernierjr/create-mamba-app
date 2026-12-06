@@ -1,7 +1,0 @@
-# A menu item. Requiring the Category model first makes sure Mongoose knows it
-# before `.populate('category')` runs.
-grab {model} from '../config/database'
-grab './category'
-grab itemSchema from './itemSchema'
-
-share model 'Item', itemSchema

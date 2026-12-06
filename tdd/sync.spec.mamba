@@ -1,108 +1,44 @@
-# The templates are extracted from passing reference projects and must stay in
-# step with them: each reference's harness is regenerated from its template
-# with the reference's own answers and diffed, byte for byte, against the
-# reference checkout next to this repository. A missing reference skips its
-# block with a message (the published package has no siblings).
+# Starter boundaries: templates must remain independent of finished example apps.
 grab fs from 'fs'
 grab path from 'path'
 grab {generate} from '../src/generator'
+grab MambaScript from 'mambascript'
 grab {scratch, cleanup, filesUnder} from './helpers/tmp'
-
-ROOT = path.resolve __dirname, '..'
-SIBLINGS = path.resolve ROOT, '..'
-
-# What is regenerated for each reference, with what answers, and which files
-# must come out identical. `exclude` lists the files of the fullstack and
-# static trees that are allowed to differ (templated prose, the files the
-# generator adds, build output); everything else is compared.
-plans = [
-  {
-    template: 'api'
-    reference: path.join SIBLINGS, 'mamba-cookout'
-    answers: {name: 'mamba-cookout', port: 3000, mongo: no, resources: 'posts'}
-    # the api template is a slice of mamba-cookout: these files are the shared harness
-    same: ['check.js', 'lib/store.mamba', 'lib/errors.mamba', 'lib/secrets.mamba', 'tdd/store.spec.mamba', 'tdd/secrets.spec.mamba', '.gitignore']
-  }
-  {
-    template: 'fullstack'
-    reference: path.join SIBLINGS, 'mamba-goat-cafe'
-    answers: {name: 'mamba-goat-cafe', port: 8000, mongo: yes, auth: yes}
-    # the fullstack template is the whole of mamba-goat-cafe: everything but these is compared
-    everything: yes
-    exclude: ['README.md', 'package.json', '.env', '.env.example', 'src/index.html', 'tdd/client.spec.mamba', 'tdd/e2e.spec.mamba', 'scripts/smoke.sh', 'tdd/screenshots/.gitkeep']
-    referenceSkip: /^(AGENTS\.md$|node_modules|public\/js|public\/css|public\/index\.html|package-lock\.json|tdd\/screenshots)/
-  }
-  {
-    template: 'static'
-    reference: path.join SIBLINGS, 'mamba-sites'
-    site: 'kingchrissy'
-    answers: {name: 'kingchrissy', title: '👑 King Chrissy', port: 3000, subdomain: 'portfolio', music: yes, gate: no}
-    # the static template's harness comes from mamba-sites (the shared helpers) and kingchrissy (the server)
-    same: [
-      ['check.js', 'check.js']
-      ['tdd/helpers/dom.mamba', 'tdd/helpers/dom.mamba']
-      ['tdd/helpers/harness.mamba', 'tdd/helpers/harness.mamba']
-    ]
-    # the server names the site in its comment and its banner and defaults to its port: compared without those
-    similar: [['server.mamba', 'kingchrissy/server.mamba']]
-  }
-]
 
 afterAll cleanup
 
-read = (file) -> fs.readFileSync file, 'utf8'
-
-# a source without its comment lines, its `present` text and its port number
-normalise = (text :: String) :: String ->
-  lines = text.split('\n').filter (line) -> line.trim().charAt(0) isnt '#'
-  lines.join('\n').replace(/present ".*"/g, 'present ""').replace(/or \d+/g, 'or 0')
-
-forEvery plan in plans then do (plan) ->
-  unless fs.existsSync plan.reference
-    describe "sync: #{plan.template} <- #{path.basename plan.reference}", ->
-      it 'is skipped: the reference checkout is not next to this repository', ->
-        complain "sync: #{plan.reference} is missing; the #{plan.template} template was not compared"
-        expect(yes).toBe yes
-    return
-  unless fs.existsSync path.join(ROOT, 'templates', plan.template)
-    return
-
-  describe "sync: #{plan.template} <- #{path.basename plan.reference}", ->
-    out = nothing
-    beforeAll ->
-      out = path.join scratch("sync-#{plan.template}"), plan.answers.name
-      generate {template: plan.template, dir: out, answers: plan.answers, install: no, mambascript: 'file:../mambascript'}
+forEvery kind in ['static', 'fullstack'] then do (kind) ->
+  describe "minimal starter: #{kind}", ->
+    it 'contains starter source without personal-site assets or commerce features', ->
+      dir = path.join scratch(kind), 'my-app'
+      result = generate {template: kind, dir, install: no}
+      files = filesUnder dir
+      expect(files.length).toBeLessThan 25
+      forbidden = /kingchrissy|goat[ -]?cafe|cookout|orderhistory|menuitems|theme\.mp3|hero-cutout|gallery-\d/i
+      expect(files.filter (file) -> forbidden.test file).toEqual []
+      forEvery file in files when not file.endsWith '.png'
+        expect(fs.readFileSync(path.join(dir, file), 'utf8')).not.toMatch forbidden
+      pkg = JSON.parse fs.readFileSync(path.join(dir, 'package.json'), 'utf8')
+      forEvery name in ['bcryptjs', 'jsonwebtoken', 'mongoose', 'sass', 'react-router-dom']
+        expect(pkg.dependencies[name]).toBeUndefined()
+        expect(pkg.devDependencies[name]).toBeUndefined()
+      expect(files).toContain 'public/mamba.png'
+      expect(files).not.toContain 'seed.mamba'
       return
 
-    if plan.same exists
-      forEvery pair in plan.same then do (pair) ->
-        [mine, theirs] = if Array.isArray pair then pair otherwise [pair, pair]
-        it "#{mine} is byte-identical to the reference's #{theirs}", ->
-          expect(read path.join(out, mine)).toBe read path.join(plan.reference, theirs)
-
-    if plan.similar exists
-      forEvery pair in plan.similar then do (pair) ->
-        it "#{pair[0]} is the reference's #{pair[1]} apart from the comments, the banner and the port", ->
-          expect(normalise read path.join(out, pair[0])).toBe normalise read path.join(plan.reference, pair[1])
-
-    if plan.everything
-      it 'regenerates every file of the reference (nothing missing, nothing extra beyond the generated env files)', ->
-        theirs = filesUnder(plan.reference).filter (f) -> f not in ['.env', '.env.example'] and not plan.referenceSkip.test f
-        mine = filesUnder(out).filter (f) -> f isnt '.env' and f isnt '.env.example' and f isnt 'tdd/screenshots/.gitkeep'
-        expect(mine).toEqual theirs
-
-      it 'every regenerated file is byte-identical to the reference, apart from the documented exceptions', ->
-        different = []
-        forEvery file in filesUnder out
-          keepGoing if file in plan.exclude
-          keepGoing unless fs.existsSync path.join(plan.reference, file)
-          different.push file unless read(path.join out, file) is read path.join(plan.reference, file)
-        expect(different).toEqual []
-
-      it 'package.json keeps the reference scripts, dependencies and jest configuration', ->
-        mine = JSON.parse read path.join(out, 'package.json')
-        theirs = JSON.parse read path.join(plan.reference, 'package.json')
-        forEvery key in ['scripts', 'dependencies', 'devDependencies', 'optionalDependencies', 'jest']
-          expect(mine[key]).toEqual theirs[key]
-        expect(mine.name).toBe theirs.name
+describe 'starter customization', ->
+  it 'escapes titles in generated source and HTML', ->
+    title = "A developer's <app>"
+    forEvery kind in ['static', 'fullstack']
+      dir = path.join scratch(kind), 'title-test'
+      generate {template: kind, dir, answers: {title}, install: no}
+      if kind is 'static'
+        source = fs.readFileSync path.join(dir, 'pages/Index.mamba'), 'utf8'
+        expect(-> MambaScript.cs2js source, {typeCheck: 'error'}).not.toThrow()
+      otherwise
+        html = fs.readFileSync path.join(dir, 'src/index.html'), 'utf8'
+        expect(html).toContain '&lt;app&gt;'
     return
+  it 'rejects API-only options on the full-stack shell', ->
+    dir = path.join scratch('wrong-options'), 'app'
+    expect(-> generate {template: 'fullstack', dir, answers: {mongo: yes}, install: no}).toThrow /API template/

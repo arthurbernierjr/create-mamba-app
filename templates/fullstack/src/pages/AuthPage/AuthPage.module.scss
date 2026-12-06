@@ -1,8 +1,0 @@
-.AuthPage { min-height: 100svh; max-width: 1320px; margin: auto; padding: clamp(24px,6vw,88px); display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; gap: 72px; }
-.AuthPage > div { min-width: 0; }
-.AuthPage > div:first-child > div:first-child { font-size: clamp(72px,8vw,116px); }
-.AuthPage h1 { max-width: 18ch; font: 400 16px/1.7 var(--font-body); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 32px 0; }
-.AuthPage h2 { font: 700 32px/1.2 var(--font-heading); margin: 0 0 12px; }
-.AuthPage p { color: var(--muted); }
-.AuthPage button[data-auth-toggle] { background: transparent; color: var(--gold-light); border-color: var(--border); }
-@media(max-width:800px) { .AuthPage { gap: 36px; grid-template-columns: 1fr; padding: 32px 24px; } .AuthPage > div:first-child > div:first-child { font-size: 64px; } .AuthPage h1 { max-width: none; margin: 24px 0; } }

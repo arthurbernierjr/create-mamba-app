@@ -1,25 +1,5 @@
-# __TITLE__: an Express 5 static server for public/ with the cache headers of the
-# Website Creation SOP sites. `mamba server.mamba`; PORT overrides __PORT__.
-grab express from 'express'
-grab path from 'path'
-
-app = express()
-PORT = process.env.PORT or __PORT__
-PUBLIC = path.join __dirname, 'public'
-
-# Images are cached for a day, everything else for an hour.
-longCacheForImages = (res, filePath) ->
-  if filePath.endsWith('.png') or filePath.endsWith('.jpg')
-    res.setHeader 'Cache-Control', 'public, max-age=86400'
-  return
-
-app.use express.static PUBLIC, {maxAge: '1h', setHeaders: longCacheForImages}
-
-# Single page: unknown paths fall back to index.html, missing files answer 404.
-app.use (req, res) ->
-  ext = path.extname req.path
-  return res.status(404).end() if ext and ext isnt '.html'
-  res.sendFile path.join PUBLIC, 'index.html'
-
-server = app.listen PORT, ->
-  present "__TITLE__ running on http://localhost:#{server.address().port}"
+grab app from './app-server'
+grab {existsSync} from 'fs'
+process.loadEnvFile '.env' if existsSync '.env'
+PORT = Number process.env.PORT orElse __PORT__
+server = app.listen PORT, -> present "MambaScript starter: http://localhost:#{server.address().port}"

@@ -1,15 +1,5 @@
-grab 'dotenv/config'
-grab {connect, isMemory} from './config/database'
-grab {seed} from './config/seed'
 grab app from './app-server'
-
-PORT = process.env.PORT orElse __PORT__
-
-start = ->
-  waitForIt connect()
-  # the in-memory store starts empty every boot, so it seeds itself
-  waitForIt seed() if isMemory
-  app.listen PORT, ->
-    present 'We in the building on ' + PORT
-
-start()
+grab {existsSync} from 'fs'
+process.loadEnvFile '.env' if existsSync '.env'
+PORT = Number process.env.PORT orElse __PORT__
+server = app.listen PORT, -> present "MambaScript starter: http://localhost:#{server.address().port}"

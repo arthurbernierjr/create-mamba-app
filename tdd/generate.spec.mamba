@@ -1,7 +1,7 @@
 # Each template generated into a temp dir with --yes (every default), installed
 # (`npm install --offline` from the local cache when possible, else online),
 # then its own `npm test` and `node check.js` must pass inside it. The static
-# project is also diffed against the kingchrissy reference, minus the content.
+# project is checked as an independent starter.
 grab fs from 'fs'
 grab path from 'path'
 grab {spawnSync} from 'child_process'
@@ -9,7 +9,6 @@ grab {generate, templates} from '../src/generator'
 grab {scratch, cleanup, filesUnder} from './helpers/tmp'
 
 ROOT = path.resolve __dirname, '..'
-SITES = path.resolve ROOT, '..', 'mamba-sites'
 
 # the tests of a generated project must never reach a real database or depend on this shell
 childEnv = ->
@@ -48,15 +47,13 @@ forEvery template in templates then do (template) ->
       expect(result.files).not.toContain '_gitignore'
       expect(result.files).toContain '.gitignore'
       readme = fs.readFileSync path.join(dir, 'README.md'), 'utf8'
-      expect(readme).toMatch /## Deployment/
-      expect(readme).toMatch /Subdomain/
-      expect(readme).toMatch /Port/
+      expect(readme).toMatch /MambaScript 2.0/
       expect(readme).not.toMatch /__[A-Z_]+__/
       pkg = JSON.parse fs.readFileSync path.join(dir, 'package.json'), 'utf8'
       expect(pkg.jest.transform).toEqual {'\\.mamba$': 'mambascript/jest'}
       expect(pkg.scripts.test).toBe 'jest'
       expect(pkg.scripts.check).toBe 'node check.js'
-      if template.name in ['api', 'fullstack']
+      if template.name is 'api'
         localEnv = fs.readFileSync path.join(dir, '.env'), 'utf8'
         exampleEnv = fs.readFileSync path.join(dir, '.env.example'), 'utf8'
         secret = localEnv.match(/^SECRET=([a-f0-9]+)$/m)?[1]
@@ -79,28 +76,17 @@ forEvery template in templates then do (template) ->
       expect(r.status).toBe 0
       return
 
+    unless template.name is 'api'
+      it 'builds the starter for production', ->
+        r = runIn dir, 'npm', ['run', 'build']
+        expect(r.status).toBe 0
+        expect(fs.existsSync path.join(dir, 'public/index.html')).toBe yes
+        return
+
     if template.name is 'api'
       it 'generated the default resource with its model, router and spec', ->
         forEvery rel in ['models/post.mamba', 'controllers/postRouter.mamba', 'tdd/posts.spec.mamba']
           expect(fs.existsSync path.join(dir, rel)).toBe yes
         return
 
-    if template.name is 'static'
-      it 'matches ../mamba-sites/kingchrissy minus the content files, and the mamba-sites harness', ->
-        unless fs.existsSync SITES
-          complain "generate: #{SITES} is missing; the static project was not compared"
-          return
-        # kingchrissy's content (its page, its script, its assets, its icon, its prose) is not compared;
-        # what is left (the server) must match once the site's name and port are taken out, and the
-        # harness the site shares with the mamba-sites root must be byte-identical
-        content = /^(pages\/|client\/|public\/|README\.md|parity-allow\.txt)/
-        shared = filesUnder(path.join SITES, 'kingchrissy').filter (f) -> not content.test f
-        expect(shared).toEqual ['server.mamba']
-        normalise = (text) ->
-          lines = text.split('\n').filter (line) -> line.trim().charAt(0) isnt '#'
-          lines.join('\n').replace(/present ".*"/g, 'present ""').replace(/or \d+/g, 'or 0')
-        expect(normalise fs.readFileSync(path.join(dir, 'server.mamba'), 'utf8')).toBe normalise fs.readFileSync(path.join(SITES, 'kingchrissy', 'server.mamba'), 'utf8')
-        forEvery file in ['check.js', 'tdd/helpers/dom.mamba', 'tdd/helpers/harness.mamba']
-          expect(fs.readFileSync(path.join(dir, file)).equals fs.readFileSync(path.join SITES, file)).toBe yes
-        return
     return

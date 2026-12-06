@@ -18,16 +18,16 @@ USAGE = """
     --help, -h            this text
 
   Answers may be given as flags: --name, --port, --title, --subdomain, --resources a,b,
-    --mongo / --no-mongo, --auth / --no-auth, --music / --no-music, --gate / --no-gate.
+    --mongo / --no-mongo (API template only).
 
   Templates:
-#{("    #{t.name.padEnd 10} #{t.summary} (from #{t.reference})" forEvery t in templates).join '\n'}
+#{("    #{t.name.padEnd 10} #{t.summary}" forEvery t in templates).join '\n'}
 """
 
 # ---------------------------------------------------------------- arguments
 
 VALUE_FLAGS = ['template', 'manifest', 'mambascript', 'domain', 'name', 'port', 'title', 'subdomain', 'resources']
-BOOLEAN_FLAGS = ['mongo', 'auth', 'music', 'gate']
+BOOLEAN_FLAGS = ['mongo']
 
 parseArgs = (argv) ->
   args = {yes: no, help: no, skipInstall: no, values: {}, dirs: []}

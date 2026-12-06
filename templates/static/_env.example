@@ -1,2 +1,1 @@
-# Copy to .env. PORT is the only setting; server.mamba defaults to __PORT__.
 PORT=__PORT__

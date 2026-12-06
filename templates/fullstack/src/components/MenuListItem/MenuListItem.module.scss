@@ -1,7 +1,0 @@
-.MenuListItem { display: grid; grid-template-columns: 72px minmax(0,1fr) auto; gap: 18px; align-items: center; padding: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; transition: background .2s; }
-.MenuListItem:hover { background: var(--card); }
-.emoji { width: 72px; height: 84px; font-size: 42px; border-radius: 12px; background: radial-gradient(circle, rgba(200,169,126,.14), transparent); }
-.name { font: 700 23px/1.15 var(--font-heading); letter-spacing: -.02em; }
-.buy { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.buy span { font-size: 17px; color: var(--gold-light); font-variant-numeric: tabular-nums; }
-@media(max-width:800px) { .MenuListItem { padding: 18px; gap: 12px; grid-template-columns: 48px minmax(0,1fr) auto; } .emoji { width: 48px; height: 64px; font-size: 32px; } .name { font-size: 20px; } }

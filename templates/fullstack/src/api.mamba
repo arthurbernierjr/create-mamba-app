@@ -1,0 +1,5 @@
+loadGreeting = ->
+  response = waitForIt fetch '/api/hello'
+  panic 'The API could not be reached.' unless response.ok
+  waitForIt response.json()
+share {loadGreeting}
