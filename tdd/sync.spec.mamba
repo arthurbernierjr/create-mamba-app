@@ -30,7 +30,7 @@ plans = [
     # the fullstack template is the whole of mamba-goat-cafe: everything but these is compared
     everything: yes
     exclude: ['README.md', 'package.json', '.env', '.env.example', 'src/index.html', 'tdd/client.spec.mamba', 'tdd/e2e.spec.mamba', 'scripts/smoke.sh', 'tdd/screenshots/.gitkeep']
-    referenceSkip: /^(node_modules|public\/js|public\/css|public\/index\.html|package-lock\.json|tdd\/screenshots)/
+    referenceSkip: /^(AGENTS\.md$|node_modules|public\/js|public\/css|public\/index\.html|package-lock\.json|tdd\/screenshots)/
   }
   {
     template: 'static'
