@@ -69,6 +69,18 @@ describe 'cli: helpers', ->
     return
 
 describe 'cli: create-mamba-app with flags', ->
+  it 'writes the compatible compiler range for every template and preserves explicit overrides', ->
+    forEvery kind in ['static', 'fullstack', 'api']
+      dir = path.join scratch("compiler-#{kind}"), 'app'
+      r = run BIN, ['--template', kind, '--yes', '--skip-install', dir]
+      expect(r.status).toBe 0
+      expect(readJson(path.join(dir, 'package.json')).dependencies.mambascript).toBe '^2.0.1'
+      custom = path.join scratch("compiler-override-#{kind}"), 'app'
+      r = run BIN, ['--template', kind, '--yes', '--skip-install', '--mambascript', '2.0.1', custom]
+      expect(r.status).toBe 0
+      expect(readJson(path.join(custom, 'package.json')).dependencies.mambascript).toBe '2.0.1'
+    return
+
   it 'generates an api project with --yes, renames _gitignore and _env, appends the manifest row, prints the next steps', ->
     base = scratch 'cli'
     manifest = path.join base, 'manifest.json'
@@ -98,7 +110,7 @@ describe 'cli: create-mamba-app with flags', ->
     pkg = readJson path.join(dir, 'package.json')
     expect(pkg.name).toBe 'blog-api'
     expect(pkg.optionalDependencies).toBeUndefined()
-    expect(pkg.dependencies.mambascript).toBe '2.0.0'
+    expect(pkg.dependencies.mambascript).toBe '^2.0.1'
     expect(pkg.jest.transform).toEqual {'\\.mamba$': 'mambascript/jest'}
     expect(fs.statSync(path.join(dir, 'scripts/smoke.sh')).mode & 0o111).not.toBe 0
     rows = readJson manifest
@@ -144,6 +156,7 @@ describe 'cli: create-mamba-app with flags', ->
     expect(help.status).toBe 0
     expect(help.stdout).toContain USAGE.trim().split('\n')[0].trim()
     expect(help.stdout).toMatch /static.*fullstack|fullstack.*static/s
+    expect(help.stdout).toContain 'default: ^2.0.1'
     bad = run BIN, ['--template', 'nope', '-y', '--skip-install', path.join(base, 'x')]
     expect(bad.status).toBe 1
     expect(bad.stdout).toMatch /no such template: nope/

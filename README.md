@@ -45,7 +45,7 @@ the browser to see them. `npm run build` produces the static or client output;
 - `--skip-install`: create files without installing dependencies.
 - `--name`, `--title`, `--port`: customize the project.
 - `--resources posts,notes`, `--mongo` / `--no-mongo`: API options only.
-- `--mambascript <spec>`: explicitly choose another compiler version for testing.
+- `--mambascript <spec>`: explicitly choose another compiler version for testing (default: `^2.0.1`).
 - `--manifest <file>`, `--domain`, `--subdomain`: optional local project inventory.
 - `--help`: display usage.
 
@@ -66,6 +66,12 @@ npm run build
 
 The generator tests cover CLI behavior, minimal-template boundaries and generated
 projects installed against the published compiler. `npm pack` rebuilds the CLI.
+
+## 2.0.2
+
+New projects use `mambascript@^2.0.1` instead of pinning the compiler to `2.0.0`.
+This allows compatible 2.x updates while excluding versions older than 2.0.1.
+Existing projects can update with `npm install mambascript@^2.0.1`.
 
 ## 2.0.1
 

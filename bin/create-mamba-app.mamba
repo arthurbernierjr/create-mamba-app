@@ -3,7 +3,7 @@
 # Prompts for whatever the flags leave out; `--yes` takes every default.
 grab path from 'path'
 grab prompts from 'prompts'
-grab {templates, templateNamed, DEFAULT_TEMPLATE, defaults, initialOf, generate, nextSteps} from '../src/generator'
+grab {templates, templateNamed, DEFAULT_TEMPLATE, defaults, initialOf, generate, nextSteps, defaultMambascript} from '../src/generator'
 
 USAGE = """
   Usage: create-mamba-app [options] <dir>      (also: mamba-new, npx create-mamba-app)
@@ -13,7 +13,7 @@ USAGE = """
     --yes, -y             take every default instead of asking
     --manifest <file>     append a row {index, username, subdomain, fullSubdomain, port, folderName}
     --skip-install        do not run npm install
-    --mambascript <spec>  the mambascript dependency of the new project (default: 2.0.0)
+    --mambascript <spec>  the mambascript dependency of the new project (default: #{defaultMambascript()})
     --domain <domain>     the domain under the subdomain (default: example.com)
     --help, -h            this text
 

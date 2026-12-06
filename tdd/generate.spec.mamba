@@ -50,6 +50,7 @@ forEvery template in templates then do (template) ->
       expect(readme).toMatch /MambaScript 2.0/
       expect(readme).not.toMatch /__[A-Z_]+__/
       pkg = JSON.parse fs.readFileSync path.join(dir, 'package.json'), 'utf8'
+      expect(pkg.dependencies.mambascript).toBe process.env.MAMBASCRIPT_TEST_SPEC orElse '^2.0.1'
       expect(pkg.jest.transform).toEqual {'\\.mamba$': 'mambascript/jest'}
       expect(pkg.scripts.test).toBe 'jest'
       expect(pkg.scripts.check).toBe 'node check.js'

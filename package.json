@@ -1,6 +1,6 @@
 {
   "name": "create-mamba-app",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Create a minimal MambaScript 2.0 static site, React + Express full-stack shell, or resource API.",
   "keywords": [
     "mambascript",
@@ -32,7 +32,7 @@
     "prepack": "npm run build"
   },
   "dependencies": {
-    "mambascript": "2.0.0",
+    "mambascript": "^2.0.1",
     "prompts": "^2.4.2"
   },
   "devDependencies": {
