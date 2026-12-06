@@ -29,7 +29,7 @@ findRoot = ->
 
 ROOT = findRoot()
 TEMPLATES = path.join ROOT, 'templates'
-DEFAULT_DOMAIN = 'example.test'
+DEFAULT_DOMAIN = 'example.com'
 
 # Files whose contents are copied byte for byte.
 BINARY = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.mp3', '.mp4', '.webm', '.ogg', '.wav', '.woff', '.woff2', '.ttf', '.otf', '.pdf', '.zip']

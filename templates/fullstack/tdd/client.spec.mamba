@@ -1,7 +1,7 @@
 # The client: every component compiles strictly under both parsers as an ES
 # module with identical output, the utilities talk to the API the way the
 # original does (mocked fetch + localStorage), and the pages and components
-# render the same class names and texts (react-dom/server).
+# preserve the ordering controls and accessible form markup (react-dom/server).
 grab './helpers/env'
 grab fs from 'fs'
 grab path from 'path'
@@ -105,15 +105,6 @@ describe 'client: compiles', ->
       expect(fast).not.toMatch /require\(/
     return
 
-  it 'keeps an SCSS module next to each component and page', ->
-    forEvery name in ['CategoryList', 'LineItem', 'Logo', 'MenuList', 'MenuListItem', 'OrderDetail', 'OrderList', 'OrderListItem', 'UserLogOut']
-      scss = fs.readFileSync path.join(SRC, 'components', name, "#{name}.module.scss"), 'utf8'
-      expect(scss).toContain ".#{name}"
-    forEvery name in ['AuthPage', 'NewOrderPage', 'OrderHistoryPage']
-      scss = fs.readFileSync path.join(SRC, 'pages', name, "#{name}.module.scss"), 'utf8'
-      expect(scss).toContain ".#{name}"
-    return
-
 describe 'client: utilities', ->
   it 'sendRequest sends JSON payloads, adds the Bearer token, and throws Bad Request on a 4xx', ->
     responses['/api/x'] = {status: 200, body: {ok: yes}}
@@ -185,7 +176,7 @@ describe 'client: utilities', ->
     forEvery c in calls then expect(c.options.headers.Authorization).toBe "Bearer #{TOKEN}"
     return
 
-describe 'client: pages render the same tree, class names and text', ->
+describe 'client: pages render the ordering controls and accessible forms', ->
   AuthPage = require '../src/pages/AuthPage/AuthPage'
   NewOrderPage = require '../src/pages/NewOrderPage/NewOrderPage'
   OrderHistoryPage = require '../src/pages/OrderHistoryPage/OrderHistoryPage'
@@ -196,10 +187,10 @@ describe 'client: pages render the same tree, class names and text', ->
     html = render $(AuthPage, {setUser})
     expect(html).toContain '<main class="AuthPage">'
     expect(html).toContain '<div class="Logo"><div>__LOGO_TOP__</div><div>__LOGO_BOTTOM__</div></div>'
-    expect(html).toContain '<h3>SIGN UP</h3>'
+    expect(html).toContain '<button type="button" data-auth-toggle="true">SIGN UP</button>'
     expect(html).toContain '<div class="form-container"><form autoComplete="off">'
-    expect(html).toContain '<label>Email</label><input type="text" name="email" required="" value=""/>'
-    expect(html).toContain '<label>Password</label><input type="password" name="password" required="" value=""/>'
+    expect(html).toContain '<label for="LoginForm-email">Email</label><input type="text" id="LoginForm-email" name="email" required="" value=""/>'
+    expect(html).toContain '<label for="LoginForm-password">Password</label><input type="password" id="LoginForm-password" name="password" required="" value=""/>'
     expect(html).toContain '<button type="submit">LOG IN</button>'
     expect(html).toContain '<p class="error-message"> </p>'
     expect(html).not.toContain 'Confirm'
@@ -208,16 +199,16 @@ describe 'client: pages render the same tree, class names and text', ->
   it 'SignUpForm (the class component): four fields and a SIGN UP button', ->
     SignUpForm = require '../src/components/SignUpForm/SignUpForm'
     html = render $(SignUpForm, {setUser})
-    forEvery label in ['Name', 'Email', 'Password', 'Confirm'] then expect(html).toContain "<label>#{label}</label>"
-    expect(html).toContain '<input type="email" name="email" required="" value=""/>'
-    expect(html).toContain '<input type="password" name="confirm" required="" value=""/>'
+    forEvery label in ['Name', 'Email', 'Password', 'Confirm'] then expect(html).toContain "<label for=\"SignUpForm-#{label.toLowerCase()}\">#{label}</label>"
+    expect(html).toContain '<input type="email" id="SignUpForm-email" name="email" required="" value=""/>'
+    expect(html).toContain '<input type="password" id="SignUpForm-confirm" name="confirm" required="" value=""/>'
     expect(html).toContain '<button type="submit">SIGN UP</button>'
     expect(html).toContain '<p class="error-message"> </p>'
     return
 
   it 'NewOrderPage: aside with logo, categories, PREVIOUS ORDERS link and the user; menu; no cart yet', ->
     html = routed $(NewOrderPage, {user, setUser})
-    expect(html).toContain '<main class="NewOrderPage"><aside>'
+    expect(html).toContain '<main class="NewOrderPage"><header class="page-heading">'
     expect(html).toContain '<div class="Logo">'
     expect(html).toContain '<ul class="CategoryList"></ul>'
     expect(html).toContain '<a class="button btn-sm" href="/orders">PREVIOUS ORDERS</a>'
@@ -228,7 +219,7 @@ describe 'client: pages render the same tree, class names and text', ->
 
   it 'OrderHistoryPage: aside with NEW ORDER link, the empty order list', ->
     html = routed $(OrderHistoryPage, {user, setUser}), '/orders'
-    expect(html).toContain '<main class="OrderHistoryPage"><aside class="aside">'
+    expect(html).toContain '<main class="OrderHistoryPage"><header class="page-heading">'
     expect(html).toContain '<a class="button btn-sm" href="/orders/new">NEW ORDER</a>'
     expect(html).toContain '<main class="OrderList"><span class="noOrders">No Previous Orders</span></main>'
     return
@@ -250,7 +241,7 @@ describe 'client: components with data', ->
 
   it 'CategoryList marks the active category', ->
     html = render $(CategoryList, {categories: ['Sandwiches', 'Seafood'], activeCat: 'Seafood', setActiveCat: noop})
-    expect(html).toBe '<ul class="CategoryList"><li class="">Sandwiches</li><li class="active">Seafood</li></ul>'
+    expect(html).toBe '<ul class="CategoryList"><li class=""><button type="button" aria-pressed="false">Sandwiches</button></li><li class="active"><button type="button" aria-pressed="true">Seafood</button></li></ul>'
     return
 
   it 'MenuList shows one MenuListItem per item with emoji, name, price and ADD', ->

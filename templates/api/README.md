@@ -19,7 +19,12 @@ npm start              # http://localhost:__PORT__  (npm run dev restarts on cha
 ```
 
 Settings come from `.env` (read by `lib/env.mamba` when the server starts) or
-the shell; every one has a default. See `.env.example`: `PORT`, `SECRET`,
+the shell. The generator puts a random signing key in ignored `.env`, while
+`.env.example` deliberately contains no key. Production (`NODE_ENV=production`)
+requires a nonblank stable `SECRET` supplied through your deployment's secret
+settings. A local demo without one receives a fresh cryptographic key per
+process, invalidating old tokens on restart. Never commit `.env`.
+See `.env.example`: `PORT`, `SECRET`,
 `TOKEN_TTL`, `ADMIN_EMAIL` (that user's tokens carry `isAdmin: true`) and
 `MONGO_URI` (unset means the in-memory store; `npm install mongoose` when set).
 

@@ -1,5 +1,6 @@
-# Copy to .env. PORT and SECRET have development defaults (server.mamba).
+# Example settings only. The generator places a random key in ignored .env.
+# Configure a nonblank stable SECRET securely for production; do not commit it.
 PORT=__PORT__
-SECRET=change-me
+SECRET=
 # Set MONGO_URI to use MongoDB through Mongoose; leave it unset for the in-memory store.
 #MONGO_URI=mongodb://localhost/__APP_NAME__

@@ -21,7 +21,7 @@ plans = [
     reference: path.join SIBLINGS, 'mamba-cookout'
     answers: {name: 'mamba-cookout', port: 3000, mongo: no, resources: 'posts'}
     # the api template is a slice of mamba-cookout: these files are the shared harness
-    same: ['check.js', 'lib/store.mamba', 'lib/errors.mamba', 'tdd/store.spec.mamba', '.gitignore']
+    same: ['check.js', 'lib/store.mamba', 'lib/errors.mamba', 'lib/secrets.mamba', 'tdd/store.spec.mamba', 'tdd/secrets.spec.mamba', '.gitignore']
   }
   {
     template: 'fullstack'
@@ -36,7 +36,7 @@ plans = [
     template: 'static'
     reference: path.join SIBLINGS, 'mamba-sites'
     site: 'kingchrissy'
-    answers: {name: 'kingchrissy', title: '👑 King Chrissy', port: 3000, subdomain: 'xochrismarie', music: yes, gate: no}
+    answers: {name: 'kingchrissy', title: '👑 King Chrissy', port: 3000, subdomain: 'portfolio', music: yes, gate: no}
     # the static template's harness comes from mamba-sites (the shared helpers) and kingchrissy (the server)
     same: [
       ['check.js', 'check.js']
@@ -87,7 +87,7 @@ forEvery plan in plans then do (plan) ->
 
     if plan.everything
       it 'regenerates every file of the reference (nothing missing, nothing extra beyond the generated env files)', ->
-        theirs = filesUnder(plan.reference).filter (f) -> not plan.referenceSkip.test f
+        theirs = filesUnder(plan.reference).filter (f) -> f not in ['.env', '.env.example'] and not plan.referenceSkip.test f
         mine = filesUnder(out).filter (f) -> f isnt '.env' and f isnt '.env.example' and f isnt 'tdd/screenshots/.gitkeep'
         expect(mine).toEqual theirs
 

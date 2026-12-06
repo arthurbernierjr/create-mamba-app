@@ -4,7 +4,6 @@ grab {seed} from './config/seed'
 grab app from './app-server'
 
 PORT = process.env.PORT orElse __PORT__
-process.env.SECRET = '__SHORT_NAME__-dev-secret' unless process.env.SECRET exists
 
 start = ->
   waitForIt connect()

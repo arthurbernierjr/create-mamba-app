@@ -1,47 +1,9 @@
-.OrderDetail {
-    flex-direction: column;
-    justify-content: flex-start;
-    align-items: center;
-    padding: 3vmin;
-    font-size: 2vmin;
-    color: var(--text-light);
-  }
-  
-  .OrderDetail .sectionHeading {
-    width: 100%
-  }
-  
-  .OrderDetail .lineItemContainer {
-    margin-top: 3vmin;
-    justify-content: flex-start;
-    height: calc(100vh - 18vmin);
-    width: 100%;
-  }
-  
-  .OrderDetail .total {
-    width: 100%;
-    display: grid;
-    grid-template-columns: 18.35vw 5.75vw 5.25vw;
-    padding: 1vmin 0;
-    color: var(--text-light);
-    border-top: .1vmin solid var(--tan-3);
-  }
-  
-  .OrderDetail .total span {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    font-size: 1.5vw;
-    color: var(--text-dark);
-  }
-  
-  .OrderDetail .total span.right {
-    display: flex;
-    justify-content: flex-end;
-  }
-  
-  .OrderDetail .hungry {
-    position: absolute;
-    top: 50vh;
-    font-size: 2vmin;
-  }
+.OrderDetail { min-width: 0; padding: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
+.sectionHeading { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; color: var(--gold-light); font-size: 12px; letter-spacing: .07em; padding-bottom: 20px; border-bottom: 1px solid var(--border); }
+.sectionHeading > span:last-child { color: var(--muted); }
+.lineItemContainer { width: 100%; min-height: 180px; justify-content: flex-start; overflow: visible; }
+.total { display: grid; grid-template-columns: minmax(0,1fr) 32px auto; align-items: center; width: 100%; gap: 12px; padding-top: 24px; margin-top: 8px; border-top: 1px solid var(--border); }
+.total span { text-align: center; font-variant-numeric: tabular-nums; } .right { text-align: right !important; color: var(--gold-light); }
+.hungry { width: 100%; margin: auto; padding: 42px 0; color: var(--muted); text-align: center; }
+.hungry::before { content: 'Your table is waiting.'; display: block; font: 700 25px var(--font-heading); color: var(--text); margin-bottom: 12px; }
+@media(max-width:650px) { .OrderDetail { padding: 20px 16px; } }

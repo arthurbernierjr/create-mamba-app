@@ -55,6 +55,13 @@ forEvery template in templates then do (template) ->
       expect(pkg.jest.transform).toEqual {'\\.mamba$': 'mambascript/jest'}
       expect(pkg.scripts.test).toBe 'jest'
       expect(pkg.scripts.check).toBe 'node check.js'
+      if template.name in ['api', 'fullstack']
+        localEnv = fs.readFileSync path.join(dir, '.env'), 'utf8'
+        exampleEnv = fs.readFileSync path.join(dir, '.env.example'), 'utf8'
+        secret = localEnv.match(/^SECRET=([a-f0-9]+)$/m)?[1]
+        expect(secret).toMatch /^[a-f0-9]{48}$/
+        expect(exampleEnv).toMatch /^SECRET=$/m
+        expect(exampleEnv).not.toContain secret
       return
 
     it 'node check.js: every .mamba file is strict under both parsers with identical JavaScript', ->

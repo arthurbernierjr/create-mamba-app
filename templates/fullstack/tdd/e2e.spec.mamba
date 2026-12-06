@@ -77,19 +77,23 @@ suite 'e2e: the built client against the real server in Chromium', ->
     page.on 'pageerror', (err) -> pageErrors.push "#{width}px: #{err.message}"
     page
 
-  shot = (page, name) -> waitForIt page.screenshot {path: path.join(SHOTS, "#{name}.png"), fullPage: no}
+  shot = (page, name) ->
+    waitForIt page.evaluate(-> document.fonts.ready)
+    expect(waitForIt page.evaluate(-> document.documentElement.scrollWidth <= window.innerWidth)).toBe yes
+    waitForIt page.screenshot {path: path.join(SHOTS, "#{name}.png"), fullPage: no}
+    return
 
   it 'signs up, orders, changes quantities, checks out, sees the history and logs out (1440px)', ->
     page = waitForIt open 1440, 900
     waitForIt page.goto base
 #@if auth
-    # the auth page: logo and the login form, the h3 toggles to sign up
+    # the auth page: logo, login form and keyboard-accessible sign-up toggle
     waitForIt page.waitForSelector 'text=__LOGO_TOP__'
-    expect(waitForIt page.textContent 'h3').toBe 'SIGN UP'
+    expect(waitForIt page.textContent '[data-auth-toggle]').toBe 'SIGN UP'
     expect(waitForIt page.isVisible 'button:has-text("LOG IN")').toBe yes
     waitForIt shot page, '1440-auth-login'
-    waitForIt page.click 'h3'
-    expect(waitForIt page.textContent 'h3').toBe 'LOG IN'
+    waitForIt page.click '[data-auth-toggle]'
+    expect(waitForIt page.textContent '[data-auth-toggle]').toBe 'LOG IN'
     waitForIt page.fill 'input[name="name"]', 'Eve'
     waitForIt page.fill 'input[name="email"]', email
     waitForIt page.fill 'input[name="password"]', 'secret'
@@ -118,7 +122,9 @@ suite 'e2e: the built client against the real server in Chromium', ->
 #@end
 
     # browse a category and add to the cart
-    waitForIt page.click 'ul li:has-text("Seafood")'
+    waitForIt page.getByRole('button', {name: 'Seafood', exact: yes}).focus()
+    waitForIt page.keyboard.press 'Enter'
+    expect(waitForIt page.getByRole('button', {name: 'Seafood', exact: yes}).getAttribute('aria-pressed')).toBe 'true'
     waitForIt page.waitForSelector 'text=Crab Plate'
     expect(waitForIt page.isVisible 'text=Hamburger').toBe no
     expect(waitForIt page.locator('button:has-text("ADD")').count()).toBe 3

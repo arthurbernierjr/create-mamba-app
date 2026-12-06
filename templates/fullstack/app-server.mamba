@@ -1,5 +1,6 @@
 # The Express app without listen(), so supertest can drive it and server.mamba
 # can start it. The same middleware order as the original app-server.js.
+grab './config/security'
 grab express from 'express'
 grab path from 'path'
 grab checkToken from './config/checkToken'

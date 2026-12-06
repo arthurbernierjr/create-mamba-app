@@ -1,0 +1,26 @@
+grab './helpers/env'
+grab {resolveSecret} from '../config/security'
+
+describe 'signing secret configuration', ->
+  it 'requires an explicit key in production, including an empty supplied value', ->
+    forEvery value in [missing, '', '   ']
+      expect(-> resolveSecret {NODE_ENV: 'production', SECRET: value}).toThrow 'SECRET must be configured'
+    return
+
+  it 'requires an explicit key for a persistent MongoDB store', ->
+    expect(-> resolveSecret {MONGO_URI: 'mongodb://localhost/example'}).toThrow 'SECRET must be configured'
+    return
+
+  it 'keeps a configured key stable for signing across process restarts', ->
+    env = {NODE_ENV: 'production', SECRET: 'test-fixture-key-supplied-by-the-test'}
+    expect(resolveSecret env).toBe env.SECRET
+    expect(resolveSecret env).toBe env.SECRET
+    return
+
+  it 'generates independent cryptographic keys for disposable memory processes', ->
+    first = resolveSecret {}
+    second = resolveSecret {}
+    expect(first).toMatch /^[a-f0-9]{64}$/
+    expect(second).toMatch /^[a-f0-9]{64}$/
+    expect(first).not.toBe second
+    return

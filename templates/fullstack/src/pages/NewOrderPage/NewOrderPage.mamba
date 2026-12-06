@@ -55,11 +55,14 @@ NewOrderPage = ({user, setUser}) ->
     navigate '/orders'
 
   tags.main className: styles.NewOrderPage, ->
+    tags.header '.page-heading', ->
+      tags.h1 'Made to order.'
+      tags.p 'Good food. Great company.'
     tags.aside ->
       $ Logo
       $ CategoryList, {
         categories: categoriesRef.current
-        cart: setCart
+        activeCat
         setActiveCat
       }
       $ Link, {to: '/orders', className: 'button btn-sm'}, 'PREVIOUS ORDERS'

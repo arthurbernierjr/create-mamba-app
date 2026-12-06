@@ -102,8 +102,8 @@ describe 'cli: create-mamba-app with flags', ->
     expect(pkg.jest.transform).toEqual {'\\.mamba$': 'mambascript/jest'}
     expect(fs.statSync(path.join(dir, 'scripts/smoke.sh')).mode & 0o111).not.toBe 0
     rows = readJson manifest
-    expect(rows).toEqual [{index: 0, username: 'blog-api', subdomain: 'blog-api', fullSubdomain: 'example.test', port: 3000, folderName: 'blog-api'}]
-    expect(r.stdout).toMatch /Manifest row #0 appended for example.test/
+    expect(rows).toEqual [{index: 0, username: 'blog-api', subdomain: 'blog-api', fullSubdomain: 'blog-api.example.com', port: 3000, folderName: 'blog-api'}]
+    expect(r.stdout).toMatch /Manifest row #0 appended for blog-api.example.com/
     # a second project appends the next index with its own answers
     again = run MAMBA_NEW, ['--template', 'fullstack', '--yes', '--skip-install', '--manifest', manifest, '--name', 'shop', '--port', '8001', '--domain', 'example.org', path.join(base, 'shop-dir')]
     expect(again.status).toBe 0

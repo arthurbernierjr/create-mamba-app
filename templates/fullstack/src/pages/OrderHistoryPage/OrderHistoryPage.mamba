@@ -34,6 +34,9 @@ OrderHistoryPage = ({user, setUser}) ->
 
   # --- Rendered UI ---
   tags.main className: styles.OrderHistoryPage, ->
+    tags.header '.page-heading', ->
+      tags.h1 'Your usual. And more.'
+      tags.p 'The order archive'
     tags.aside className: styles.aside, ->
       $ Logo
       $ Link, {to: '/orders/new', className: 'button btn-sm'}, 'NEW ORDER'

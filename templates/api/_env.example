@@ -1,6 +1,7 @@
-# Copy to .env (or export in the shell). Every value has a default; see config.mamba.
+# Example settings only. The generator places a random key in ignored .env.
+# Configure a nonblank stable SECRET securely for production; do not commit it.
 PORT=__PORT__
-SECRET=change-me
+SECRET=
 TOKEN_TTL=7d
 ADMIN_EMAIL=admin@example.com
 # Set MONGO_URI to use MongoDB through Mongoose; leave it unset for the in-memory store.

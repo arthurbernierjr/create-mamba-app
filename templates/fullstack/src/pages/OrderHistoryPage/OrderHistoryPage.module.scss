@@ -1,16 +1,4 @@
-.OrderHistoryPage {
-    height: 100%;
-    display: grid;
-    grid-template-columns: 1.6fr 3.5fr 3fr;
-    grid-template-rows: 1fr;
-    background-color: var(--white);
-    border-radius: 2vmin;
-  }
-  
-  .OrderHistoryPage .aside {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    align-items: center;
-    margin: 3vmin 2vmin;
-  }
+.OrderHistoryPage { max-width: 1600px; min-height: 100svh; margin: auto; padding: 36px; display: grid; grid-template-columns: 180px minmax(0,1fr) minmax(350px,.9fr); grid-template-rows: auto 1fr; gap: 32px; align-items: start; }
+.OrderHistoryPage .aside { display: flex; flex-direction: column; gap: 32px; align-items: stretch; min-width: 0; position: sticky; top: 28px; }
+@media(max-width:1100px) { .OrderHistoryPage { padding: 24px; gap: 24px; grid-template-columns: 150px minmax(0,1fr); } .OrderHistoryPage > :last-child { grid-column: 2; } .OrderHistoryPage .aside { grid-row: 2 / 4; } }
+@media(max-width:650px) { .OrderHistoryPage { padding: 24px 16px; display: flex; flex-direction: column; gap: 24px; } .OrderHistoryPage > * { width: 100%; } .OrderHistoryPage .aside { position: static; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: center; } .OrderHistoryPage .aside > ul { grid-column: 1 / -1; grid-row: 2; } .OrderHistoryPage .aside > :last-child { grid-column: 1 / -1; } }

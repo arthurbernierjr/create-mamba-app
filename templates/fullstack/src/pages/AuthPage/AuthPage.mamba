@@ -14,7 +14,11 @@ AuthPage = ({setUser}) ->
   tags.main className: styles.AuthPage, ->
     tags.div ->
       $ Logo
-      tags.h3 {onClick: -> setShowLogin not showLogin}, (if showLogin then 'SIGN UP' otherwise 'LOG IN')
-    if showLogin then $ LoginForm, {setUser} otherwise $ SignUpForm, {setUser}
+      tags.h1 'Good food. Great company.'
+      tags.button {type: 'button', 'data-auth-toggle': yes, onClick: -> setShowLogin not showLogin}, (if showLogin then 'SIGN UP' otherwise 'LOG IN')
+    tags.div ->
+      tags.h2 (if showLogin then 'Welcome to the table.' otherwise 'There’s a seat for you.')
+      tags.p (if showLogin then 'Log in to order your favorites.' otherwise 'Create an account and find your favorites.')
+      if showLogin then $ LoginForm, {setUser} otherwise $ SignUpForm, {setUser}
 
 share AuthPage

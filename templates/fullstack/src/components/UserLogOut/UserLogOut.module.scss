@@ -1,10 +1,4 @@
-.UserLogOut {
-    font-size: 1.5vmin;
-    color: var(--text-light);
-    text-align: center;
-    }
-    
-    .UserLogOut .email {
-      font-size: smaller;
-    }
-    
+.UserLogOut { color: var(--muted); font-size: 14px; padding-top: 20px; border-top: 1px solid var(--border); }
+.email { font-size: 12px; overflow-wrap: anywhere; margin: 4px 0 16px; }
+.UserLogOut button { background: transparent; border-color: var(--border); color: var(--gold-light); }
+@media(max-width:650px) { .UserLogOut { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; } .email { margin: 0; flex: 1; } }

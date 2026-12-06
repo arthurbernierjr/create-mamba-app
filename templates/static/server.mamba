@@ -21,5 +21,5 @@ app.use (req, res) ->
   return res.status(404).end() if ext and ext isnt '.html'
   res.sendFile path.join PUBLIC, 'index.html'
 
-app.listen PORT, ->
-  present "__TITLE__ running on http://localhost:#{PORT}"
+server = app.listen PORT, ->
+  present "__TITLE__ running on http://localhost:#{server.address().port}"

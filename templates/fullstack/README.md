@@ -40,13 +40,19 @@ the menu itself; users and orders live until the process stops.
 With MongoDB:
 
 ```
-export MONGO_URI=mongodb://localhost/__APP_NAME__ SECRET=change-me   # or put them in .env
+export MONGO_URI=mongodb://localhost/__APP_NAME__
+# Keep the generated SECRET in .env or supply one from your secret store.
 npm run seed                # categories and items
 npm start
 ```
 
-`SECRET` signs the JWTs (a development default is used when unset, in memory
-mode only). `PORT` changes the port. `.env` is read by `dotenv`.
+`SECRET` signs the JWTs. The generator puts a random key in ignored `.env`;
+`.env.example` deliberately contains no key. Production (`NODE_ENV=production`)
+and MongoDB mode refuse to start without a nonblank key. Store a stable random
+key in your deployment's secret settings and reuse it across restarts and
+replicas. A local memory demo with no configured key uses a fresh cryptographic
+key on every process start, invalidating its old tokens. `PORT` changes the
+port. `.env` is read by `dotenv`. Never commit that file.
 
 ### Scripts
 

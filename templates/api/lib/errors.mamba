@@ -1,0 +1,28 @@
+# HTTP errors and the two terminal middlewares. Express 5 forwards rejected
+# promises from async handlers to the error middleware on its own, so the
+# routers can `panic make HttpError 404, '...'` from inside waitForIt code.
+
+blueprint HttpError inheritsFrom Error
+  constructor: (status :: Int, message :: String) ->
+    @name = 'HttpError'
+    @status = status
+    @message = message
+    Error.captureStackTrace @, HttpError if Error.captureStackTrace exists
+
+badRequest = (message :: String) -> make HttpError 400, message
+unauthorized = (message :: String) -> make HttpError 401, message orElse 'unauthorized'
+forbidden = (message :: String) -> make HttpError 403, message orElse 'forbidden'
+notFoundError = (message :: String) -> make HttpError 404, message orElse 'not found'
+
+notFound = (req, res) ->
+  res.status(404).json msg: "no route for #{req.method} #{req.path}"
+
+errorHandler = (err, req, res, next) ->
+  status = if err.status exists then err.status
+  otherwise if err.code is 11000 or err.name is 'ValidationError' then 400
+  otherwise if err.type is 'entity.parse.failed' then 400
+  otherwise 500
+  complain err if status is 500 and process.env.NODE_ENV aint 'test'
+  res.status(status).json msg: err.message
+
+share {HttpError, badRequest, unauthorized, forbidden, notFoundError, notFound, errorHandler}

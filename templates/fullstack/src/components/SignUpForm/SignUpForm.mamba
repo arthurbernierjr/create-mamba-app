@@ -46,14 +46,14 @@ blueprint SignUpForm inheritsFrom React.Component
     tags.div =>
       tags.div '.form-container', =>
         tags.form {autoComplete: 'off', onSubmit: @handleSubmit}, =>
-          tags.label 'Name'
-          tags.input {type: 'text', name: 'name', value: @state.name, onChange: @handleChange, required: yes}
-          tags.label 'Email'
-          tags.input {type: 'email', name: 'email', value: @state.email, onChange: @handleChange, required: yes}
-          tags.label 'Password'
-          tags.input {type: 'password', name: 'password', value: @state.password, onChange: @handleChange, required: yes}
-          tags.label 'Confirm'
-          tags.input {type: 'password', name: 'confirm', value: @state.confirm, onChange: @handleChange, required: yes}
+          tags.label {htmlFor: 'SignUpForm-name'}, 'Name'
+          tags.input {type: 'text', id: 'SignUpForm-name', name: 'name', value: @state.name, onChange: @handleChange, required: yes}
+          tags.label {htmlFor: 'SignUpForm-email'}, 'Email'
+          tags.input {type: 'email', id: 'SignUpForm-email', name: 'email', value: @state.email, onChange: @handleChange, required: yes}
+          tags.label {htmlFor: 'SignUpForm-password'}, 'Password'
+          tags.input {type: 'password', id: 'SignUpForm-password', name: 'password', value: @state.password, onChange: @handleChange, required: yes}
+          tags.label {htmlFor: 'SignUpForm-confirm'}, 'Confirm'
+          tags.input {type: 'password', id: 'SignUpForm-confirm', name: 'confirm', value: @state.confirm, onChange: @handleChange, required: yes}
           tags.button {type: 'submit', disabled: disable}, 'SIGN UP'
       tags.p '.error-message', " #{@state.error}"
 

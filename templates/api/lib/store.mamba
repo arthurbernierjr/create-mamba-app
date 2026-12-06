@@ -1,0 +1,487 @@
+# An in-memory data layer shaped like Mongoose, so the routers read the way the
+# original private-reference-api routers do (Model.find(...).sort(...).limit(...),
+# findByIdAndUpdate, populate, $inc / $addToSet / $pull, unique indexes that
+# fail with code 11000) without a MongoDB server. Everything is a promise, so
+# `waitForIt User.findOne {username}` works everywhere.
+
+blueprint StoreError inheritsFrom Error
+  constructor: (message :: String, code :: Int) ->
+    @name = 'ValidationError'
+    @message = message
+    @code = code
+    Error.captureStackTrace @, StoreError if Error.captureStackTrace exists
+
+# ids sort by creation time, like ObjectIds do
+sequence = 0
+nextId = () :: String ->
+  sequence += 1
+  stamp = Date.now().toString(16)
+  while stamp.length < 12 then stamp = '0' + stamp
+  tail = sequence.toString(16)
+  while tail.length < 12 then tail = '0' + tail
+  stamp + tail
+
+isPlainObject = (v) :: Boolean ->
+  v exists and typeof v is 'object' and not Array.isArray(v) and not (v areYouA Date)
+
+clone = (v) ->
+  if Array.isArray v then (clone x for x in v)
+  otherwise if v areYouA Date then make Date v.getTime()
+  otherwise if isPlainObject v
+    out = {}
+    forEvery own k, x of v then out[k] = clone x
+    out
+  otherwise v
+
+# ---------------------------------------------------------------- Schema
+
+# A field definition in a schema: `String`, `{type: String, unique: yes}`,
+# `[{type: ObjectId, ref: 'User'}]`, `[otherSchema]` or a nested Schema.
+struct Field
+  kind :: String
+  unique :: Boolean
+  required :: Boolean
+  ref :: String?
+  enumValues :: String[]?
+  hasDefault :: Boolean
+  defaultValue :: Any
+  of :: Any
+
+ObjectId = {name: 'ObjectId'}
+
+kindOf = (type) :: String ->
+  consider type
+    when String then 'string'
+    when Number then 'number'
+    when Boolean then 'boolean'
+    when Date then 'date'
+    when ObjectId then 'id'
+    when Object then 'mixed'
+    otherwise
+      if type areYouA Schema then 'subdoc' otherwise 'mixed'
+
+normalise = (spec) :: Field ->
+  field :: Field = {kind: 'mixed', unique: no, required: no, ref: nothing, enumValues: nothing, hasDefault: no, defaultValue: missing, of: nothing}
+  if Array.isArray spec
+    field.kind = 'array'
+    field.of = if spec.length then normalise spec[0] otherwise normalise Object
+  otherwise if spec areYouA Schema
+    field.kind = 'subdoc'
+    field.of = spec
+  otherwise if isPlainObject(spec) and spec.type exists
+    field.kind = kindOf spec.type
+    field.of = spec.type if field.kind is 'subdoc'
+    field.unique = spec.unique is yes
+    field.required = spec.required is yes
+    field.ref = spec.ref if spec.ref exists
+    field.enumValues = spec.enum if spec.enum exists
+    if spec has 'default'
+      field.hasDefault = yes
+      field.defaultValue = spec.default
+  otherwise if isPlainObject spec
+    # a nested plain object acts as an anonymous sub-schema
+    field.kind = 'subdoc'
+    field.of = make Schema spec
+  otherwise
+    field.kind = kindOf spec
+  field
+
+blueprint Schema
+  constructor: (definition, options) ->
+    @fields = {}
+    @options = options orElse {}
+    forEvery own name, spec of definition then @fields[name] = normalise spec
+    if @options.timestamps
+      @fields.createdAt = normalise Date
+      @fields.updatedAt = normalise Date
+
+  # Mongoose casts on the way in; so do we.
+  cast: (field :: Field, value, path :: String) ->
+    return value unless value exists
+    consider field.kind
+      when 'string' then String value
+      when 'number'
+        n = Number value
+        panic make StoreError "Cast to Number failed for value \"#{value}\" at path \"#{path}\"", 0 if isNaN n
+        n
+      when 'boolean'
+        if value is 'true' then yes otherwise if value is 'false' then no otherwise Boolean value
+      when 'date'
+        d = if value areYouA Date then value otherwise make Date value
+        panic make StoreError "Cast to Date failed for value \"#{value}\" at path \"#{path}\"", 0 if isNaN d.getTime()
+        d
+      when 'id' then String value
+      when 'array'
+        list = if Array.isArray value then value otherwise [value]
+        (@cast field.of, item, "#{path}.#{i}" for item, i in list)
+      when 'subdoc'
+        if field.of areYouA Schema then field.of.prepare value, no otherwise value
+      otherwise value
+
+  # Validate + cast + apply defaults. `creating` adds defaults and timestamps.
+  prepare: (data, creating :: Boolean) ->
+    out = {}
+    forEvery own name, field of @fields
+      value = data[name]
+      if value exists
+        out[name] = @cast field, value, name
+      otherwise if creating and field.hasDefault
+        out[name] = if typeof field.defaultValue is 'function' then field.defaultValue() otherwise clone field.defaultValue
+      otherwise if creating and field.kind is 'array'
+        out[name] = []
+      if field.required and creating and not (out[name] exists)
+        panic make StoreError "Path `#{name}` is required.", 0
+      if field.enumValues exists and out[name] exists and not (out[name] in field.enumValues)
+        panic make StoreError "`#{out[name]}` is not a valid enum value for path `#{name}`.", 0
+    # unknown keys are kept (strict: false), as the original schemas relied on
+    forEvery own name, value of data
+      out[name] = clone value unless @fields has name
+    out
+
+# ---------------------------------------------------------------- matching
+
+matchesCondition = (actual, condition) :: Boolean ->
+  if isPlainObject(condition) and (Object.keys(condition).some (k) -> k.charAt(0) is '$')
+    forEvery own op, arg of condition
+      ok = consider op
+        when '$in' then (actual in arg) or (Array.isArray(actual) and actual.some (a) -> a in arg)
+        when '$nin' then not ((actual in arg) or (Array.isArray(actual) and actual.some (a) -> a in arg))
+        when '$ne' then not matchesCondition actual, arg
+        when '$gt' then actual > arg
+        when '$gte' then actual >= arg
+        when '$lt' then actual < arg
+        when '$lte' then actual <= arg
+        when '$exists' then (actual exists) is arg
+        when '$regex'
+          re = if arg areYouA RegExp then arg otherwise make RegExp arg, (condition.$options orElse '')
+          typeof actual is 'string' and re.test actual
+        when '$options' then yes
+        when '$size' then Array.isArray(actual) and actual.length is arg
+        when '$all' then Array.isArray(actual) and arg.every (a) -> a in actual
+        otherwise panic make StoreError "unsupported query operator #{op}", 0
+      return no unless ok
+    return yes
+  if Array.isArray actual
+    return actual.some (a) -> looseEqual a, condition
+  looseEqual actual, condition
+
+looseEqual = (a, b) :: Boolean ->
+  return yes if a is b
+  return a.getTime() is b.getTime() if (a areYouA Date) and (b areYouA Date)
+  return String(a) is String(b) if (a exists) and (b exists) and typeof a aint 'object' and typeof b aint 'object'
+  no
+
+getPath = (doc, path :: String) ->
+  current = doc
+  forEvery part in path.split '.'
+    return missing unless current exists
+    current = current[part]
+  current
+
+matches = (doc, query) :: Boolean ->
+  forEvery own key, condition of query
+    consider key
+      when '$or' then return no unless condition.some (q) -> matches doc, q
+      when '$and' then return no unless condition.every (q) -> matches doc, q
+      when '$nor' then return no if condition.some (q) -> matches doc, q
+      otherwise
+        return no unless matchesCondition getPath(doc, key), condition
+  yes
+
+# ---------------------------------------------------------------- updates
+
+applyUpdate = (doc, update, schema :: Schema) ->
+  ops = {}
+  plain = {}
+  forEvery own key, value of update
+    if key.charAt(0) is '$' then ops[key] = value otherwise plain[key] = value
+  ops.$set = Object.assign (ops.$set orElse {}), plain if Object.keys(plain).length
+  forEvery own op, args of ops
+    forEvery own path, value of args
+      field = schema.fields[path]
+      consider op
+        when '$set' then doc[path] = if field exists then schema.cast field, value, path otherwise clone value
+        when '$unset' then thanos doc[path]
+        when '$inc' then doc[path] = (doc[path] orElse 0) + value
+        when '$push'
+          doc[path] = [] unless Array.isArray doc[path]
+          if isPlainObject(value) and value.$each exists then doc[path].push x for x in value.$each otherwise doc[path].push value
+        when '$addToSet'
+          doc[path] = [] unless Array.isArray doc[path]
+          items = if isPlainObject(value) and value.$each exists then value.$each otherwise [value]
+          forEvery item in items
+            doc[path].push item unless doc[path].some (x) -> looseEqual x, item
+        when '$pull'
+          doc[path] = (x for x in (doc[path] orElse []) when not matchesCondition x, value)
+        when '$pullAll'
+          doc[path] = (x for x in (doc[path] orElse []) when not value.some (v) -> looseEqual v, x)
+        otherwise panic make StoreError "unsupported update operator #{op}", 0
+  doc.updatedAt = make Date if schema.options.timestamps
+  doc
+
+# ---------------------------------------------------------------- Document
+
+# A document is its own enumerable fields; `_doc` mirrors them, as in Mongoose
+# (`forEvery key, value of saved._doc` works). `set` and populate write both.
+blueprint Document
+  constructor: (model, data) ->
+    Object.defineProperty @, 'model', {value: model, enumerable: no}
+    Object.defineProperty @, '_doc', {value: data, enumerable: no}
+    forEvery own k, v of data then @[k] = v
+
+  set: (key, value) ->
+    if isPlainObject key
+      @set k, v for own k, v of key
+    otherwise
+      @[key] = value
+      @_doc[key] = value
+    @
+
+  get: (key :: String) -> @[key]
+
+  # Validate and write the document back into its collection.
+  save: ->
+    waitForIt Promise.resolve()
+    data = {}
+    forEvery own k, v of @ then data[k] = v unless v areYouA Document
+    @model.put data, no
+    @model.hydrate @model.rows.get String data._id
+
+  # a plain object; populated documents become plain objects too
+  toObject: ->
+    out = {}
+    forEvery own k, v of @
+      out[k] = if v areYouA Document then v.toObject()
+      otherwise if Array.isArray(v) and v.length and v[0] areYouA Document then (d.toObject() for d in v)
+      otherwise clone v
+    out
+
+  toJSON: -> @toObject()
+
+# ---------------------------------------------------------------- Query
+
+blueprint Query
+  constructor: (model, filter, mode :: String) ->
+    @model = model
+    @filter = filter orElse {}
+    @mode = mode            # 'many' | 'one' | 'count'
+    @ordering = nothing
+    @skipCount = 0
+    @limitCount = 0
+    @projection = nothing
+    @populations = []
+
+  sort: (spec) ->
+    @ordering = if typeof spec is 'string' then parseSortString spec otherwise spec
+    @
+  skip: (n) ->
+    @skipCount = Math.max 0, parseInt(n, 10) orElse 0
+    @
+  limit: (n) ->
+    @limitCount = Math.max 0, parseInt(n, 10) orElse 0
+    @
+  select: (spec) ->
+    @projection = if typeof spec is 'string' then parseSelectString spec otherwise spec
+    @
+  populate: (spec, select) ->
+    if typeof spec is 'string'
+      @populations.push {path, select} for path in spec.split(/\s+/) when path
+    otherwise if Array.isArray spec
+      @populate s for s in spec
+    otherwise
+      @populations.push {path: spec.path, select: spec.select}
+    @
+  lean: -> @
+
+  exec: ->
+    waitForIt Promise.resolve()
+    rows = @model.select @filter
+    return rows.length if @mode is 'count'
+    ordering = @ordering
+    rows = rows.slice().sort (a, b) -> compareBy a, b, ordering if ordering exists
+    rows = rows.slice @skipCount if @skipCount
+    rows = rows.slice 0, @limitCount if @limitCount
+    docs = (@model.hydrate row, @projection for row in rows)
+    waitForIt @model.populateAll docs, @populations if @populations.length
+    if @mode is 'one' then (docs[0] orElse nothing) otherwise docs
+
+  then: (ok, fail) -> @exec().then ok, fail
+  catch: (fail) -> @exec().catch fail
+
+parseSortString = (spec :: String) ->
+  out = {}
+  forEvery part in spec.split(/\s+/) when part
+    if part.charAt(0) is '-' then out[part.slice 1] = -1 otherwise out[part] = 1
+  out
+
+parseSelectString = (spec :: String) ->
+  out = {}
+  forEvery part in spec.split(/\s+/) when part
+    if part.charAt(0) is '-' then out[part.slice 1] = 0 otherwise out[part] = 1
+  out
+
+compareBy = (a, b, ordering) :: Int ->
+  forEvery own key, direction of ordering
+    x = getPath a, key
+    y = getPath b, key
+    keepGoing if x is y
+    return -direction unless x exists
+    return direction unless y exists
+    return (if x < y then -direction otherwise direction) unless x is y
+  0
+
+project = (row, projection) ->
+  return clone row unless projection exists
+  keys = Object.keys projection
+  excluding = keys.some (k) -> projection[k] is 0 or projection[k] is no
+  out = {}
+  if excluding
+    forEvery own k, v of row then out[k] = clone v unless projection[k] is 0 or projection[k] is no
+  otherwise
+    out._id = row._id
+    forEvery k in keys then out[k] = clone row[k] if row has k
+  out
+
+# ---------------------------------------------------------------- Model
+
+blueprint Model
+  constructor: (name :: String, schema :: Schema, store) ->
+    @modelName = name
+    @schema = schema
+    @store = store
+    @rows = make Map
+
+  # --- internals -----------------------------------------------------------
+  select: (filter) ->
+    filter = {} unless filter exists
+    if typeof filter is 'string' then filter = {_id: filter}
+    if filter._id exists and typeof filter._id is 'string' and Object.keys(filter).length is 1
+      row = @rows.get filter._id
+      return if row exists then [row] otherwise []
+    (row for row in Array.from @rows.values() when matches row, filter)
+
+  put: (data, creating :: Boolean) ->
+    row = @schema.prepare data, creating
+    row._id = if data._id exists then String data._id otherwise nextId()
+    if creating and @schema.options.timestamps
+      row.createdAt = make Date
+      row.updatedAt = make Date
+    forEvery own name, field of @schema.fields when field.unique and row[name] exists
+      forEvery other in Array.from @rows.values()
+        if other._id aint row._id and looseEqual other[name], row[name]
+          panic make StoreError "E11000 duplicate key error collection: #{@modelName} index: #{name}_1 dup key: { #{name}: \"#{row[name]}\" }", 11000
+    @rows.set row._id, row
+    row
+
+  hydrate: (row, projection) -> make Document @, project(row, projection)
+
+  populateAll: (docs, populations) ->
+    forEvery {path, select} in populations
+      field = @schema.fields[path]
+      keepGoing unless field exists
+      refName = field.ref orElse field.of?.ref
+      keepGoing unless refName exists
+      target = @store.models[refName]
+      panic make StoreError "Schema hasn't been registered for model \"#{refName}\"", 0 unless target exists
+      projection = if select exists then (if typeof select is 'string' then parseSelectString select otherwise select) otherwise nothing
+      forEvery doc in docs
+        value = doc[path]
+        keepGoing unless value exists
+        if Array.isArray value
+          # (two statements: the compiler cannot nest a comprehension inside a comprehension's iterable yet)
+          rows = (target.rows.get String id for id in value)
+          doc.set path, (target.hydrate(row, projection) for row in rows when row exists)
+        otherwise
+          row = target.rows.get String value
+          doc.set path, (if row exists then target.hydrate row, projection otherwise nothing)
+    waitForIt Promise.resolve()
+    docs
+
+  # --- the Mongoose surface ------------------------------------------------
+  create: (data) ->
+    waitForIt Promise.resolve()
+    if Array.isArray data then (@hydrate @put(item, yes) for item in data) otherwise @hydrate @put(data, yes)
+
+  insertMany: (list) -> @create list
+
+  find: (filter, projection) ->
+    q = make Query @, filter, 'many'
+    q.select projection if projection exists
+    q
+  findOne: (filter, projection) ->
+    q = make Query @, filter, 'one'
+    q.select projection if projection exists
+    q
+  findById: (id, projection) -> @findOne {_id: String id}, projection
+  countDocuments: (filter) -> make Query @, filter, 'count'
+  exists: (filter) ->
+    (waitForIt @countDocuments filter) > 0
+
+  findOneAndUpdate: (filter, update, options) ->
+    waitForIt Promise.resolve()
+    options = options orElse {}
+    row = @select(filter)[0]
+    unless row exists
+      return nothing unless options.upsert
+      seed = {}
+      forEvery own k, v of filter then seed[k] = v unless k.charAt(0) is '$'
+      row = @put seed, yes
+    before = clone row
+    applyUpdate row, update, @schema
+    @put row, no
+    @hydrate (if options.new is yes or options.returnDocument is 'after' then row otherwise before)
+  findByIdAndUpdate: (id, update, options) -> @findOneAndUpdate {_id: String id}, update, options
+
+  updateOne: (filter, update) ->
+    waitForIt Promise.resolve()
+    row = @select(filter)[0]
+    return {matchedCount: 0, modifiedCount: 0} unless row exists
+    applyUpdate row, update, @schema
+    @put row, no
+    {matchedCount: 1, modifiedCount: 1}
+  updateMany: (filter, update) ->
+    waitForIt Promise.resolve()
+    rows = @select filter
+    forEvery row in rows
+      applyUpdate row, update, @schema
+      @put row, no
+    {matchedCount: rows.length, modifiedCount: rows.length}
+
+  deleteOne: (filter) ->
+    waitForIt Promise.resolve()
+    row = @select(filter)[0]
+    return {deletedCount: 0} unless row exists
+    @rows.delete row._id
+    {deletedCount: 1}
+  deleteMany: (filter) ->
+    waitForIt Promise.resolve()
+    rows = @select filter
+    @rows.delete row._id for row in rows
+    {deletedCount: rows.length}
+  findByIdAndDelete: (id) ->
+    doc = waitForIt @findById id
+    @rows.delete String id if doc exists
+    doc
+
+# ---------------------------------------------------------------- Store
+
+blueprint Store
+  constructor: ->
+    @models = {}
+
+  model: (name :: String, schema) ->
+    return @models[name] if @models[name] exists and not (schema exists)
+    @models[name] = make Model name, schema, @
+
+  # Drop every row of every collection (tests call this between cases).
+  reset: ->
+    model.rows.clear() for own name, model of @models
+    @
+
+  # Mongoose-compatible no-ops so the original server code keeps working.
+  connect: -> Promise.resolve @
+  disconnect: -> Promise.resolve()
+
+store = make Store
+
+share {Store, Schema, Model, Query, Document, StoreError, ObjectId, store, model: (name, schema) -> store.model(name, schema), Types: {ObjectId}}

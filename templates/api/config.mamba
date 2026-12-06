@@ -1,5 +1,6 @@
-# Typed configuration from the environment. Every value has a default so the
-# tests and `npm start` work with no .env at all (copy .env.example to change them).
+# Typed configuration from the environment. Disposable local demos use random
+# process-local keys. Production requires a stable SECRET configured externally.
+grab {readSecret} from './lib/secrets'
 
 struct Config
   port :: Int
@@ -12,7 +13,7 @@ env = process.env
 
 config :: Config =
   port: parseInt (env.PORT orElse '__PORT__'), 10
-  secret: env.SECRET orElse 'change-me'
+  secret: readSecret env, 'SECRET'
   tokenTtl: env.TOKEN_TTL orElse '7d'
   adminEmail: (env.ADMIN_EMAIL orElse 'admin@example.com').toLowerCase()
   banner: 'Welcome to the __APP_NAME__ API (MambaScript 2.0)'

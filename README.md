@@ -28,7 +28,7 @@ create-mamba-app [options] <dir>
   --manifest <file>     append a row {index, username, subdomain, fullSubdomain, port, folderName}
   --skip-install        do not run npm install
   --mambascript <spec>  the mambascript dependency of the new project (default: the one this tool links)
-  --domain <domain>     the domain under the subdomain (default: example.test)
+  --domain <domain>     the domain under the subdomain (default: example.com)
   --help, -h
 
   Answers as flags: --name, --port, --title, --subdomain, --resources a,b,

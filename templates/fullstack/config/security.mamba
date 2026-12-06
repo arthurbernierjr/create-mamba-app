@@ -1,0 +1,15 @@
+# Secrets for the process. Persistent and production deployments must configure
+# a stable key; a disposable local memory demo gets a fresh key on every boot.
+grab {randomBytes} from 'node:crypto'
+
+resolveSecret = (env) ->
+  supplied = env.SECRET
+  return supplied if typeof supplied is 'string' and supplied.trim().length > 0
+  persistent = typeof env.MONGO_URI is 'string' and env.MONGO_URI.trim().length > 0
+  if env.NODE_ENV is 'production' or persistent
+    panic make Error 'SECRET must be configured for production or MongoDB mode'
+  randomBytes(32).toString 'hex'
+
+process.env.SECRET = resolveSecret process.env
+
+share {resolveSecret}
