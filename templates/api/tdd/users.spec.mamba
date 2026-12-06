@@ -9,7 +9,7 @@ describe 'users', ->
     ann = waitForIt register 'eve'
     page = waitForIt api().get('/users/list/2/1').set bearer ann.token
     expect(page.status).toBe 200
-    expect((u.username for u in page.body)).toEqual ['dan', 'cat']
+    expect((u.username forEvery u in page.body)).toEqual ['dan', 'cat']
     expect(page.body[0].password).toBeUndefined()
     all = waitForIt api().get('/users/list').set bearer ann.token
     expect(all.body.length).toBe 5

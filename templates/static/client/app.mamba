@@ -74,7 +74,7 @@ do ->
     audio.volume = 0.6
     audio.muted = isMuted
     playing = audio.play()
-    if playing isnt undefined
+    if playing isnt missing
       playing.then(->
         musicStarted = yes
         musicPrompt.classList.add 'hidden'
@@ -87,7 +87,7 @@ do ->
     muteBtn.classList.add 'active'
     audio.volume = 0.6
     playing = audio.play()
-    if playing isnt undefined
+    if playing isnt missing
       playing.then(->
         musicStarted = yes
       ).catch(->

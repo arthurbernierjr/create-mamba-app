@@ -48,7 +48,7 @@ seed = ->
   waitForIt Category.deleteMany {}
   categories = waitForIt Category.create CATEGORIES
   waitForIt Item.deleteMany {}
-  items = waitForIt Item.create ({name, emoji, category: categories[cat], price} for [name, emoji, cat, price] in MENU)
+  items = waitForIt Item.create ({name, emoji, category: categories[cat], price} forEvery [name, emoji, cat, price] in MENU)
   items
 
 share {seed, CATEGORIES, MENU}

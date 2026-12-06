@@ -74,7 +74,7 @@ describe 'the page', ->
     return
 
   it 'links the favicon, the apple-touch icon, the stylesheet and the script', ->
-    rels = (e.attrs for e in byTag('link'))
+    rels = (e.attrs forEvery e in byTag('link'))
     expect(rels.some (a) -> a.rel is 'icon' and a.href is 'favicon.svg').toBe yes
     expect(rels.some (a) -> a.rel is 'apple-touch-icon' and a.href is 'apple-touch-icon.png').toBe yes
     expect(rels.some (a) -> a.rel is 'stylesheet' and a.href is 'styles.css').toBe yes
@@ -83,12 +83,12 @@ describe 'the page', ->
 
   it 'renders the navigation, the sections and the footer from content', ->
     navLinks = elements.filter (e) -> e.tag is 'a' and e.attrs.class is 'nav__link'
-    expect((a.attrs.href for a in navLinks)).toEqual (item.href for item in content.site.nav)
-    expect((textOf a for a in navLinks)).toEqual (item.text for item in content.site.nav)
+    expect((a.attrs.href forEvery a in navLinks)).toEqual (item.href forEvery item in content.site.nav)
+    expect((textOf a forEvery a in navLinks)).toEqual (item.text forEvery item in content.site.nav)
     menuLinks = elements.filter (e) -> e.tag is 'a' and e.attrs.class is 'mobile-menu__link'
     expect(menuLinks.length).toBe content.site.nav.length
     expect(menuLinks[0].attrs['data-index']).toBe '01'
-    expect((s.attrs.id for s in byTag('section'))).toEqual ['hero', 'explore', 'about', 'gallery', 'connect']
+    expect((s.attrs.id forEvery s in byTag('section'))).toEqual ['hero', 'explore', 'about', 'gallery', 'connect']
     expect(elements.filter((e) -> e.attrs.class is 'link-card reveal' or e.attrs.class is 'link-card link-card--featured reveal').length).toBe content.explore.length
     expect(elements.filter((e) -> /^gallery__item/.test e.attrs.class orElse '').length).toBe content.gallery.length
     expect(elements.filter((e) -> e.attrs.class is 'connect-card reveal').length).toBe content.connect.length

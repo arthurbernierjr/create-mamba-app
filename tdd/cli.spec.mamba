@@ -98,7 +98,7 @@ describe 'cli: create-mamba-app with flags', ->
     pkg = readJson path.join(dir, 'package.json')
     expect(pkg.name).toBe 'blog-api'
     expect(pkg.optionalDependencies).toBeUndefined()
-    expect(pkg.dependencies.mambascript).toMatch /^file:\/|^\^2/
+    expect(pkg.dependencies.mambascript).toBe '2.0.0'
     expect(pkg.jest.transform).toEqual {'\\.mamba$': 'mambascript/jest'}
     expect(fs.statSync(path.join(dir, 'scripts/smoke.sh')).mode & 0o111).not.toBe 0
     rows = readJson manifest
@@ -188,8 +188,8 @@ describe 'cli: the interactive prompts', ->
     return
 
   it 'exposes the three templates with their prompts', ->
-    expect((t.name for t in templates)).toEqual ['static', 'fullstack', 'api']
-    expect((p.name for p in templates[0].prompts)).toEqual ['name', 'title', 'port', 'subdomain', 'music', 'gate']
-    expect((p.name for p in templates[1].prompts)).toEqual ['name', 'port', 'mongo', 'auth']
-    expect((p.name for p in templates[2].prompts)).toEqual ['name', 'port', 'mongo', 'resources']
+    expect((t.name forEvery t in templates)).toEqual ['static', 'fullstack', 'api']
+    expect((p.name forEvery p in templates[0].prompts)).toEqual ['name', 'title', 'port', 'subdomain', 'music', 'gate']
+    expect((p.name forEvery p in templates[1].prompts)).toEqual ['name', 'port', 'mongo', 'auth']
+    expect((p.name forEvery p in templates[2].prompts)).toEqual ['name', 'port', 'mongo', 'resources']
     return

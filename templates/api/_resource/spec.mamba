@@ -27,15 +27,15 @@ describe '__resources__', ->
       ids.push res.body._id
     list = waitForIt api().get '/__resources__/list/2/0'
     expect(list.status).toBe 200
-    expect((d.name for d in list.body)).toEqual ['Item 3', 'Item 2']
+    expect((d.name forEvery d in list.body)).toEqual ['Item 3', 'Item 2']
     rest = waitForIt api().get '/__resources__/list/10/2'
-    expect((d.name for d in rest.body)).toEqual ['Item 1']
+    expect((d.name forEvery d in rest.body)).toEqual ['Item 1']
     expect((waitForIt api().get '/__resources__/list').body.length).toBe 3
     upd = waitForIt api().put("/__resources__/update/#{ids[0]}").set(bearer ann.token).send {name: 'renamed'}
     expect(upd.body.name).toBe 'renamed'
     bulk = waitForIt api().put('/__resources__/update').set(bearer ann.token).send [{id: ids[1], description: 'a'}, {id: ids[2], description: 'b'}, {id: 'missing-id', description: 'c'}]
     expect(bulk.status).toBe 200
-    expect((d.description for d in bulk.body)).toEqual ['a', 'b']
+    expect((d.description forEvery d in bulk.body)).toEqual ['a', 'b']
     notArray = waitForIt api().put('/__resources__/update').set(bearer ann.token).send {id: ids[1]}
     expect(notArray.status).toBe 400
     gone = waitForIt api().delete("/__resources__/delete/#{ids[0]}").set bearer ann.token

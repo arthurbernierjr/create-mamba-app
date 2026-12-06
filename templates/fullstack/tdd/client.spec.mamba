@@ -89,7 +89,7 @@ describe 'client: compiles', ->
   files = mambaFiles SRC
 
   it 'has every component, page and utility as a .mamba file', ->
-    names = (path.basename f, '.mamba' for f in files)
+    names = (path.basename f, '.mamba' forEvery f in files)
     forEvery expected in ['NavBar', 'Logo', 'CategoryList', 'MenuList', 'MenuListItem', 'LineItem', 'OrderList', 'OrderListItem', 'OrderDetail', 'LoginForm', 'SignUpForm', 'UserLogOut', 'AuthPage', 'NewOrderPage', 'OrderHistoryPage', 'index', 'routes', 'send-request', 'users-api', 'users-service', 'items-api', 'orders-api']
       expect(names).toContain expected
     expect(names).toContain 'tags'
@@ -168,7 +168,7 @@ describe 'client: utilities', ->
     expect(waitForIt ordersAPI.setItemQtyInCart 'i1', 3).toEqual CART
     expect(waitForIt ordersAPI.checkout()).toEqual PAID
     expect(waitForIt ordersAPI.getOrderHistory()).toEqual [PAID]
-    expect(([c.options.method, c.url] for c in calls)).toEqual [
+    expect(([c.options.method, c.url] forEvery c in calls)).toEqual [
       ['GET', '/api/items'], ['GET', '/api/items/i1'], ['GET', '/api/orders/cart'], ['POST', '/api/orders/cart/items/i1']
       ['PUT', '/api/orders/cart/qty'], ['POST', '/api/orders/cart/checkout'], ['GET', '/api/orders/history']
     ]
@@ -297,7 +297,7 @@ describe 'client: components with data', ->
     buttons = []
     walk = (node) ->
       return unless node exists and typeof node is 'object'
-      if Array.isArray node then walk child for child in node
+      if Array.isArray node then walk child forEvery child in node
       otherwise
         buttons.push node if node.type is 'button'
         walk node.props?.children if node.props exists

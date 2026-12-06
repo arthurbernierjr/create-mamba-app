@@ -131,7 +131,7 @@ describe 'api: the user journey, same routes and JSON as goat-cafe', ->
     forEvery item in items
       expect(Object.keys(item).sort()).toEqual ['__v', '_id', 'category', 'createdAt', 'emoji', 'name', 'price', 'updatedAt']
       expect(Object.keys(item.category).sort()).toEqual ['__v', '_id', 'createdAt', 'name', 'sortOrder', 'updatedAt']
-    expect((item.name for item in items)).toEqual [
+    expect((item.name forEvery item in items)).toEqual [
       'Hamburger', 'Hot Dog', 'Turkey Sandwich'
       'Crab Plate', 'Fried Shrimp', 'Whole Lobster'
       'Burrito', 'Taco'
@@ -140,7 +140,7 @@ describe 'api: the user journey, same routes and JSON as goat-cafe', ->
       'Cup Cake', 'Custard', 'Ice Cream', 'Strawberry Shortcake'
       'Beer', 'Coffee', 'Mai Tai', 'Milk', 'Wine'
     ]
-    expect((item.category.name for item in items when item.name in ['Hamburger', 'Crab Plate', 'Taco', 'Pizza Slice', 'French Fries', 'Ice Cream', 'Milk'])).toEqual (c.name for c in CATEGORIES)
+    expect((item.category.name forEvery item in items when item.name in ['Hamburger', 'Crab Plate', 'Taco', 'Pizza Slice', 'French Fries', 'Ice Cream', 'Milk'])).toEqual (c.name forEvery c in CATEGORIES)
     expect(byName('Hamburger')).toMatchObject {emoji: '🍔', price: 5.95, category: {name: 'Sandwiches', sortOrder: 10}}
     expect(byName('Whole Lobster').price).toBe 25.95
     expect(byName('Cup Cake').price).toBe 0.95
@@ -179,7 +179,7 @@ describe 'api: the user journey, same routes and JSON as goat-cafe', ->
     expect(second.body.lineItems[0].extPrice).toBe 2 * 5.95
     expect(second.body.lineItems[0]._id).toBe first.body.lineItems[0]._id
     third = waitForIt api().post("/api/orders/cart/items/#{byName('Taco')._id}").set ann.auth
-    expect((li.item.name for li in third.body.lineItems)).toEqual ['Hamburger', 'Taco']
+    expect((li.item.name forEvery li in third.body.lineItems)).toEqual ['Hamburger', 'Taco']
     expect(third.body.totalQty).toBe 3
     expect(third.body.orderTotal).toBe 0 + 2 * 5.95 + 1 * 1.95
     expectOrderShape third.body, ann.user._id
@@ -191,7 +191,7 @@ describe 'api: the user journey, same routes and JSON as goat-cafe', ->
     expect(five.body.lineItems[0]).toMatchObject {qty: 5, extPrice: 5 * 5.95}
     expect(five.body.totalQty).toBe 6
     gone = waitForIt api().put('/api/orders/cart/qty').set(ann.auth).send {itemId: byName('Taco')._id, newQty: 0}
-    expect((li.item.name for li in gone.body.lineItems)).toEqual ['Hamburger']
+    expect((li.item.name forEvery li in gone.body.lineItems)).toEqual ['Hamburger']
     expect(gone.body.totalQty).toBe 5
     unknown = waitForIt api().put('/api/orders/cart/qty').set(ann.auth).send {itemId: byName('Wine')._id, newQty: 3}
     expect(unknown.status).toBe 200
@@ -223,7 +223,7 @@ describe 'api: the user journey, same routes and JSON as goat-cafe', ->
     waitForIt api().post('/api/orders/cart/checkout').set ann.auth
     two = waitForIt api().get('/api/orders/history').set ann.auth
     expect(two.body.length).toBe 2
-    expect((o.lineItems[0].item.name for o in two.body)).toEqual ['Wine', 'Hamburger']
+    expect((o.lineItems[0].item.name forEvery o in two.body)).toEqual ['Wine', 'Hamburger']
     expect(two.body[0].updatedAt >= two.body[1].updatedAt).toBe yes
     forEvery order in two.body then expect(order.isPaid).toBe yes
     return

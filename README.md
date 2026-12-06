@@ -1,6 +1,6 @@
 # create-mamba-app
 
-The project generator for [MambaScript 2.0](../mambascript): one command
+The project generator for [MambaScript 2.0](https://mambascript.org): one command
 scaffolds a styled static site, a full-stack app or an API, each written in
 MambaScript and each **extracted from a passing reference project** that lives
 next to this repository. The templates are not hand-maintained copies: a test
@@ -27,7 +27,7 @@ create-mamba-app [options] <dir>
   --yes, -y             take every default instead of asking
   --manifest <file>     append a row {index, username, subdomain, fullSubdomain, port, folderName}
   --skip-install        do not run npm install
-  --mambascript <spec>  the mambascript dependency of the new project (default: the one this tool links)
+  --mambascript <spec>  the mambascript dependency of the new project (default: 2.0.0)
   --domain <domain>     the domain under the subdomain (default: example.com)
   --help, -h
 
@@ -83,22 +83,30 @@ also diffed against `../mamba-sites/kingchrissy` minus the content files.
 `tdd/cli.spec.mamba` covers the flags, the defaults, the injected prompts, the
 manifest row, the renames, the per-template options and the errors.
 
+Use Node.js 22.11 or newer (Node.js 24 LTS is recommended). The full-stack
+build tools require this version; the compiler itself supports earlier Node.js
+versions.
+
 ## Developing
 
 ```
-npm install            # links ../mambascript (the compiler checkout must be a sibling)
+npm install            # installs the published MambaScript 2.0.0 compiler
 npm test               # cli, sync, generate (three installs; ~1 minute from a warm npm cache)
 npm run test:peg       # cli and sync under the fallback parser
 npm run test:strict    # cli and sync with the type checker in error mode
 npm run check          # src/, bin/ and tdd/ strict under both parsers
-npm run build          # compiles bin/ and src/ to lib/ (prepublishOnly does this)
+npm run build          # compiles bin/ and src/ to lib/ (prepack does this)
 ```
 
 The CLI is `bin/create-mamba-app.mamba`; the shim `bin/create-mamba-app` runs
 the compiled `lib/` when present (the published package) and the source through
 the compiler's require hook otherwise (a checkout). `src/generator.mamba` is
 the library: `generate({template, dir, answers, manifest, install})`. The
-package depends on `mambascript` as `file:../mambascript` while 2.0 is
-developed and will depend on `mambascript@^2` when published; a generated
-project depends on whichever of the two this tool links (`--mambascript`
-overrides).
+package and newly generated projects depend on `mambascript@2.0.0`.
+Use `--mambascript <spec>` to explicitly test a different compiler package.
+
+For release verification before a compiler version reaches the registry, set
+`MAMBASCRIPT_TEST_SPEC` to its local `.tgz` path when running `npm test`.
+Only the generated-project integration tests use this override; the CLI default
+remains the published version. `npm pack` rebuilds the executable files through
+`prepack`, so the tarball contains current compiled code.

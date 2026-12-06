@@ -2,7 +2,15 @@
   "name": "create-mamba-app",
   "version": "2.0.0",
   "description": "The MambaScript 2.0 project generator: npx create-mamba-app (or mamba-new) scaffolds a static site, a full-stack app or an API, each extracted from a passing reference project and kept in sync with it by a test.",
-  "keywords": ["mambascript", "create", "generator", "scaffold", "express", "react", "static-site"],
+  "keywords": [
+    "mambascript",
+    "create",
+    "generator",
+    "scaffold",
+    "express",
+    "react",
+    "static-site"
+  ],
   "author": "arthurbernierjr",
   "license": "MIT",
   "homepage": "https://github.com/arthurbernierjr/create-mamba-app",
@@ -21,17 +29,17 @@
     "test:strict": "MAMBA_TYPECHECK=error jest --runInBand --no-cache tdd/cli.spec.mamba tdd/sync.spec.mamba",
     "check": "node check.js",
     "build": "mamba -c src/generator.mamba -o lib/src && mamba -c bin/create-mamba-app.mamba -o lib/bin",
-    "prepublishOnly": "npm run build"
+    "prepack": "npm run build"
   },
   "dependencies": {
-    "mambascript": "file:../mambascript",
+    "mambascript": "2.0.0",
     "prompts": "^2.4.2"
   },
   "devDependencies": {
     "jest": "^29.7.0"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22.11.0"
   },
   "files": [
     "bin",
@@ -43,9 +51,16 @@
   ],
   "jest": {
     "testEnvironment": "node",
-    "moduleFileExtensions": ["mamba", "js"],
-    "transform": { "\\.mamba$": "mambascript/jest" },
-    "testMatch": ["<rootDir>/tdd/**/*.spec.mamba"],
+    "moduleFileExtensions": [
+      "mamba",
+      "js"
+    ],
+    "transform": {
+      "\\.mamba$": "mambascript/jest"
+    },
+    "testMatch": [
+      "<rootDir>/tdd/**/*.spec.mamba"
+    ],
     "testTimeout": 1200000
   }
 }

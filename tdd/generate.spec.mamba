@@ -36,7 +36,8 @@ forEvery template in templates then do (template) ->
 
     beforeAll ->
       dir = path.join scratch("gen-#{template.name}"), "my-#{template.name}"
-      result = generate {template: template.name, dir, install: yes, quiet: yes}
+      # Release validation can install an exact packed compiler before registry publication.
+      result = generate {template: template.name, dir, install: yes, quiet: yes, mambascript: process.env.MAMBASCRIPT_TEST_SPEC}
       return
 
     it 'writes the project, renames _gitignore and _env, and installs from the cache or the registry', ->

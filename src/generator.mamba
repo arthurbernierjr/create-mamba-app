@@ -57,7 +57,7 @@ slug = (text :: String) :: String ->
 
 titleCase = (text :: String) :: String ->
   words = String(text).replace(/^mamba-/, '').split(/[-_\s]+/).filter (w) -> w.length
-  (w.charAt(0).toUpperCase() + w.slice(1) for w in words).join ' '
+  (w.charAt(0).toUpperCase() + w.slice(1) forEvery w in words).join ' '
 
 templates :: Template[] = [
   {
@@ -138,7 +138,7 @@ pascalOf = (name :: String) :: String ->
 
 parseResources = (text) ->
   raw = if Array.isArray text then text otherwise String(text orElse '').split ','
-  names = (slug(r) for r in raw when String(r).trim().length)
+  names = (slug(r) forEvery r in raw when String(r).trim().length)
   forEvery name in names
     panic make Error "'#{name}' cannot be a resource: users are built in" if name is 'users' or name is 'user'
   seen = {}
@@ -176,7 +176,7 @@ buildContext = (template :: Template, answers, options) ->
   domain = options.domain orElse DEFAULT_DOMAIN
   subdomain = slug answers.subdomain orElse name
   [logoTop, logoBottom] = logoWords name
-  resources = if template.name is 'api' then parseResources answers.resources else []
+  resources = if template.name is 'api' then parseResources answers.resources otherwise []
   flags =
     mongo: answers.mongo is yes
     auth: answers.auth isnt no
@@ -196,9 +196,9 @@ buildContext = (template :: Template, answers, options) ->
     LOGO_TOP: logoTop
     LOGO_BOTTOM: logoBottom
     YEAR: String (make Date).getFullYear()
-    MOUNT_IMPORTS: ("grab #{r.singular}Router from './#{r.singular}Router'" for r in resources).join '\n'
-    MOUNTS: ("  {path: '/#{r.plural}', build: #{r.singular}Router}" for r in resources).join '\n'
-    RESOURCE_ROUTES: ("`/#{r.plural}`" for r in resources).join ', '
+    MOUNT_IMPORTS: ("grab #{r.singular}Router from './#{r.singular}Router'" forEvery r in resources).join '\n'
+    MOUNTS: ("  {path: '/#{r.plural}', build: #{r.singular}Router}" forEvery r in resources).join '\n'
+    RESOURCE_ROUTES: ("`/#{r.plural}`" forEvery r in resources).join ', '
   {template: template.name, name, port, folder, subdomain, domain, flags, values, resources, answers}
 
 # ---------------------------------------------------------------- text filters
@@ -303,7 +303,7 @@ writeResources = (templateDir :: String, context, written) ->
 
 # Append a row shaped like reference-sites/manifest.json; the file is created when missing.
 appendManifest = (file :: String, context) ->
-  rows = if fs.existsSync file then JSON.parse fs.readFileSync(file, 'utf8') else []
+  rows = if fs.existsSync file then JSON.parse fs.readFileSync(file, 'utf8') otherwise []
   panic make Error "#{file} is not a JSON array" unless Array.isArray rows
   top = rows.reduce ((best, row) -> Math.max best, (parseInt(row.index, 10) orElse -1)), -1
   row =

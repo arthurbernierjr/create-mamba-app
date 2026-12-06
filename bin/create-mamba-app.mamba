@@ -13,7 +13,7 @@ USAGE = """
     --yes, -y             take every default instead of asking
     --manifest <file>     append a row {index, username, subdomain, fullSubdomain, port, folderName}
     --skip-install        do not run npm install
-    --mambascript <spec>  the mambascript dependency of the new project (default: the one this tool links)
+    --mambascript <spec>  the mambascript dependency of the new project (default: 2.0.0)
     --domain <domain>     the domain under the subdomain (default: example.com)
     --help, -h            this text
 
@@ -21,7 +21,7 @@ USAGE = """
     --mongo / --no-mongo, --auth / --no-auth, --music / --no-music, --gate / --no-gate.
 
   Templates:
-#{("    #{t.name.padEnd 10} #{t.summary} (from #{t.reference})" for t in templates).join '\n'}
+#{("    #{t.name.padEnd 10} #{t.summary} (from #{t.reference})" forEvery t in templates).join '\n'}
 """
 
 # ---------------------------------------------------------------- arguments
@@ -86,7 +86,7 @@ chooseTemplate = (args, options) ->
     type: 'select'
     name: 'template'
     message: 'Which kind of project?'
-    choices: ({title: "#{t.name}: #{t.summary}", value: t.name} for t in templates)
+    choices: ({title: "#{t.name}: #{t.summary}", value: t.name} forEvery t in templates)
     initial: templates.findIndex (t) -> t.name is DEFAULT_TEMPLATE
   }, {onCancel: cancelled}
   templateNamed answer.template

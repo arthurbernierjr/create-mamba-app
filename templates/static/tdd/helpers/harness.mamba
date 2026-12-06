@@ -92,7 +92,7 @@ makeClock = (window) ->
     otherwise
       make RealDate args[0], args[1], args[2] orElse 1, args[3] orElse 0, args[4] orElse 0, args[5] orElse 0, args[6] orElse 0
   FrozenDate.prototype = RealDate.prototype
-  FrozenDate.now = -> if clock.fixedDate? then clock.fixedDate.getTime() else RealDate.now()
+  FrozenDate.now = -> if clock.fixedDate? then clock.fixedDate.getTime() otherwise RealDate.now()
   FrozenDate.parse = RealDate.parse
   FrozenDate.UTC = RealDate.UTC
   window.Date = FrozenDate
@@ -108,7 +108,7 @@ installMedia = (window, page) ->
   # The `muted` content attribute is the initial state, as in a browser.
   Object.defineProperty proto, 'muted',
     configurable: yes
-    get: -> if @mambaMuted? then @mambaMuted else @hasAttribute 'muted'
+    get: -> if @mambaMuted? then @mambaMuted otherwise @hasAttribute 'muted'
     set: (value) ->
       changed = @muted isnt Boolean(value)
       @mambaMuted = Boolean value
@@ -116,14 +116,14 @@ installMedia = (window, page) ->
       return
   Object.defineProperty proto, 'volume',
     configurable: yes
-    get: -> if @mambaVolume? then @mambaVolume else 1
+    get: -> if @mambaVolume? then @mambaVolume otherwise 1
     set: (value) ->
       changed = @volume isnt value
       @mambaVolume = value
       @dispatchEvent make window.Event 'volumechange' if changed
       return
   proto.play = ->
-    page.calls.push ['play', describeElement this]
+    page.calls.push ['play', describeElement @]
     if page.media.allow or @muted
       wasPaused = @paused
       @mambaPaused = no
@@ -132,13 +132,13 @@ installMedia = (window, page) ->
     otherwise
       Promise.reject make window.DOMException 'The harness blocked play(): no user gesture yet', 'NotAllowedError'
   proto.pause = ->
-    page.calls.push ['pause', describeElement this]
+    page.calls.push ['pause', describeElement @]
     unless @paused
       @mambaPaused = yes
       @dispatchEvent make window.Event 'pause'
     return
   proto.load = ->
-    page.calls.push ['load', describeElement this]
+    page.calls.push ['load', describeElement @]
     return
   return
 
@@ -148,7 +148,7 @@ installObservers = (window, page) ->
   window.IntersectionObserver = blueprint
     constructor: (@callback, @options = {}) ->
       @targets = []
-      page.observers.push this
+      page.observers.push @
     observe: (element) ->
       @targets.push element unless @targets.indexOf(element) isnt -1
       return
@@ -162,11 +162,11 @@ installObservers = (window, page) ->
 
   # Tell every observer watching these elements that they (do not) intersect.
   page.intersect = (elements, isIntersecting = yes) ->
-    list = if elements.nodeType? then [elements] else Array.from elements
+    list = if elements.nodeType? then [elements] otherwise Array.from elements
     forEvery observer in page.observers.slice()
       entries = []
       forEvery element in list when observer.targets.indexOf(element) isnt -1
-        ratio = if isIntersecting then 1 else 0
+        ratio = if isIntersecting then 1 otherwise 0
         entries.push {target: element, isIntersecting, intersectionRatio: ratio, boundingClientRect: element.getBoundingClientRect(), time: page.clock.now}
       observer.callback entries, observer if entries.length
     return
@@ -210,10 +210,10 @@ installScrolling = (window, page) ->
     return
   window.scroll = window.scrollTo
   window.Element.prototype.scrollTo = (args...) ->
-    page.calls.push ['scrollTo', describeElement this].concat args.map(plain)
+    page.calls.push ['scrollTo', describeElement @].concat args.map(plain)
     return
   window.Element.prototype.scrollIntoView = (options) ->
-    page.calls.push ['scrollIntoView', describeElement(this), plain options]
+    page.calls.push ['scrollIntoView', describeElement(@), plain options]
     return
   page.scroll = (y) ->
     Object.defineProperty window, 'scrollY', {value: y, configurable: yes, writable: yes}
@@ -237,7 +237,7 @@ installFetch = (window, page) ->
 
 installCanvas = (window, page) ->
   window.HTMLCanvasElement.prototype.getContext = (kind) ->
-    canvas = this
+    canvas = @
     context =
       canvas: canvas
       drawImage: (bitmap, x, y, w, h) ->
@@ -307,24 +307,24 @@ openPage = (publicDir :: String, file :: String, options = {}) ->
     element
   page.findAll = (selector) -> Array.from page.document.querySelectorAll selector
   page.click = (selector) ->
-    target = if typeof selector is 'string' then page.find selector else selector
+    target = if typeof selector is 'string' then page.find selector otherwise selector
     target.click()
     return
   page.fire = (selector, type, init = {}) ->
-    target = if typeof selector is 'string' then page.find selector else selector
+    target = if typeof selector is 'string' then page.find selector otherwise selector
     target.dispatchEvent make page.window.Event type, {bubbles: yes, cancelable: yes, init...}
     return
   page.key = (selector, key, init = {}) ->
-    target = if selector? then page.find selector else page.document
+    target = if selector? then page.find selector otherwise page.document
     target.dispatchEvent make page.window.KeyboardEvent 'keydown', {key, bubbles: yes, cancelable: yes, init...}
     return
   page.mouse = (selector, type, init = {}) ->
-    target = if typeof selector is 'string' then page.find selector else selector
+    target = if typeof selector is 'string' then page.find selector otherwise selector
     target.dispatchEvent make page.window.MouseEvent type, {bubbles: yes, cancelable: yes, init...}
     return
   # Give an element a geometry (jsdom has none): a bounding rect and offset sizes.
   page.layout = (selector, rect = {}, sizes = {}) ->
-    element = if typeof selector is 'string' then page.find selector else selector
+    element = if typeof selector is 'string' then page.find selector otherwise selector
     box = {top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, rect...}
     element.getBoundingClientRect = -> box
     forEvery name, value of sizes then Object.defineProperty element, name, {value, configurable: yes}

@@ -50,7 +50,7 @@ describe 'models: order maths', ->
     expect(cart.lineItems[0].extPrice).toBe 5.95
     waitForIt cart.addItemToCart burger.id
     waitForIt cart.addItemToCart taco.id
-    expect((li.qty for li in cart.lineItems)).toEqual [2, 1]
+    expect((li.qty forEvery li in cart.lineItems)).toEqual [2, 1]
     expect(cart.lineItems[0].extPrice).toBe 2 * 5.95
     expect(cart.orderTotal).toBe 0 + 2 * 5.95 + 1 * 1.95
     expect(cart.totalQty).toBe 3

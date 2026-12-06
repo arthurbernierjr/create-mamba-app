@@ -62,7 +62,7 @@ describe 'store: schema', ->
 
   it 'exposes _doc and serialises with toJSON', ->
     u = waitForIt User.create {username: 'ann', password: 'secret'}
-    keys = (k for own k, v of u._doc)
+    keys = _.keys u._doc
     expect(keys).toContain 'password'
     expect(JSON.parse(JSON.stringify u).username).toBe 'ann'
     return

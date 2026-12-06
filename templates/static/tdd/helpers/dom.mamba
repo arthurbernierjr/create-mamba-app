@@ -34,15 +34,15 @@ simplify = (node, rules) ->
     when '#documentType' then {kind: 'doctype', name: node.name}
     when '#text'
       text = normaliseText node.value
-      if text is '' then nothing else {kind: 'text', text}
+      if text is '' then nothing otherwise {kind: 'text', text}
     when '#comment'
-      if allowedComment node, rules then nothing else {kind: 'comment', text: normaliseText node.data}
+      if allowedComment node, rules then nothing otherwise {kind: 'comment', text: normaliseText node.data}
     otherwise
       attrs = {}
       forEvery attr in node.attrs
-        key = if attr.prefix then "#{attr.prefix}:#{attr.name}" else attr.name
+        key = if attr.prefix then "#{attr.prefix}:#{attr.name}" otherwise attr.name
         attrs[key] = attr.value
-      children = if node.nodeName is 'template' then [] else simplifyChildren node.childNodes, rules
+      children = if node.nodeName is 'template' then [] otherwise simplifyChildren node.childNodes, rules
       {kind: 'element', tag: node.tagName, namespace: node.namespaceURI, attrs, children}
 
 simplifyChildren = (nodes, rules) ->
@@ -57,8 +57,8 @@ parse = (html :: String, rules) -> simplify parse5.parse(html, {scriptingEnabled
 describeNode = (node) ->
   consider node.kind
     when 'element'
-      id = if node.attrs.id then "##{node.attrs.id}" else ''
-      cls = if node.attrs.class then '.' + node.attrs.class.split(/\s+/).join('.') else ''
+      id = if node.attrs.id then "##{node.attrs.id}" otherwise ''
+      cls = if node.attrs.class then '.' + node.attrs.class.split(/\s+/).join('.') otherwise ''
       "<#{node.tag}#{id}#{cls}>"
     when 'text' then "text #{JSON.stringify node.text.slice 0, 60}"
     when 'comment' then "comment #{JSON.stringify node.text.slice 0, 60}"

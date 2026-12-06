@@ -39,7 +39,7 @@ resourceRouter = (Model, options) -> (guards) ->
     body = req.body
     panic badRequest 'a body is required' unless body exists
     if Array.isArray body
-      created = waitForIt Model.create (stamp(item, req.user) for item in body)
+      created = waitForIt Model.create (stamp(item, req.user) forEvery item in body)
     otherwise
       created = waitForIt Model.create stamp(body, req.user)
     res.status(201).json created
